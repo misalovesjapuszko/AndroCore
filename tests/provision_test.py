@@ -15,7 +15,7 @@ class ProvisionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             script = work / 'provision'
-            script.write_bytes(SCRIPT.read_bytes())
+            script.write_text(SCRIPT.read_text().replace('/data/local/tmp', str(work / 'state')))
             if user_settings_exit is not None:
                 settings = work / 'user-settings'
                 settings.write_text(f'#!/bin/sh\nexit {user_settings_exit}\n')
@@ -51,7 +51,7 @@ sys.exit(7 if len(path.read_text().splitlines()) == int(os.environ['FAIL_AT']) e
             ['activity', 'start-activity', '--user', '0', '-a',
              'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'],
         ]
-        self.assertEqual(calls, expected * 2)
+        self.assertEqual(calls, expected + [expected[-1]])
         self.assertIn('setup complete', result.stdout)
 
     def test_failed_setup_does_not_report_success_or_launch_home(self):

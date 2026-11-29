@@ -120,6 +120,7 @@ struct GuestSettings: Codable {
             "cmd window size \(resolution.size)",
             "cmd window density \(density == 0 ? resolution.automaticDensity : density)",
             "cmd settings put global device_name \(Self.shellQuote(deviceName))",
+            "cmd settings --user 0 put system status_bar_show_battery_percent 1",
         ]
         if disableBluetooth {
             commands += ["cmd settings put global bluetooth_on 0",
@@ -131,6 +132,22 @@ struct GuestSettings: Codable {
             commands.append("cmd settings put global \(key) \(disableAnimations ? "0" : "1")")
         }
         commands.append("cmd settings --user 0 put secure location_mode \(disableLocation ? "0" : "3")")
-        return "#!/system/bin/sh\nfailed=0\n" + commands.map { "\($0) || failed=1" }.joined(separator: "\n") + "\nexit $failed\n"
+        let signature = Data(commands.joined(separator: "\n").utf8).base64EncodedString()
+        return """
+        #!/system/bin/sh
+        marker=/data/local/tmp/androcore-settings-v1
+        expected='\(signature)'
+        applied=''
+        if [ -f "$marker" ]; then IFS= read -r applied < "$marker"; fi
+        if [ "$applied" = "$expected" ]; then exit 0; fi
+        failed=0
+        \(commands.map { "\($0) || failed=1" }.joined(separator: "\n"))
+        if [ "$failed" = 0 ]; then
+            mkdir -p /data/local/tmp || exit 1
+            printf '%s\\n' "$expected" > "$marker" || exit 1
+        fi
+        exit $failed
+
+        """
     }
 }

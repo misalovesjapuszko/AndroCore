@@ -47,17 +47,26 @@ enum GuestSettingsTests {
         let command = root.appendingPathComponent("cmd")
         try "#!/bin/sh\nprintf '%s\\n' \"$@\"\n".write(to: command, atomically: true, encoding: .utf8)
         try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [scriptURL.path]
-        process.environment = ProcessInfo.processInfo.environment.merging(["PATH": root.path + ":/usr/bin:/bin"]) { _, new in new }
-        let output = Pipe()
-        process.standardOutput = output
-        try process.run()
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        precondition(process.terminationStatus == 0)
+        func execute(_ script: String) throws -> (Int32, String) {
+            let hostScript = root.appendingPathComponent("host-settings")
+            try script.replacingOccurrences(of: "/data/local/tmp", with: root.appendingPathComponent("state").path)
+                .write(to: hostScript, atomically: true, encoding: .utf8)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = [hostScript.path]
+            process.environment = ProcessInfo.processInfo.environment.merging(["PATH": root.path + ":/usr/bin:/bin"]) { _, new in new }
+            let output = Pipe()
+            process.standardOutput = output
+            try process.run()
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            return (process.terminationStatus, text)
+        }
+        let (status, text) = try execute(script)
+        precondition(status == 0)
         precondition(text.contains("DJ's $(device); name"))
+        let (warmStatus, warmText) = try execute(script)
+        precondition(warmStatus == 0 && warmText.isEmpty, "Unchanged settings must not launch Android commands again")
         for path in ["system/build.prop", "vendor/build.prop", "product/build.prop"] {
             let changed = try String(contentsOf: overlay.appendingPathComponent("emu13/" + path))
             precondition(changed.contains("ro.product.model=Custom Phone\n"))
@@ -82,6 +91,18 @@ enum GuestSettingsTests {
         precondition(restored.contains("enable --user 0 com.android.bluetooth"))
         precondition(restored.contains("window_animation_scale 1"))
         precondition(restored.contains("secure location_mode 3"))
+        let (changedStatus, changedText) = try execute(restored)
+        precondition(changedStatus == 0 && changedText.contains("440"), "Changed settings must be reapplied")
+        var retry = settings
+        retry.deviceName = "Retry required"
+        try "#!/bin/sh\nexit 7\n".write(to: command, atomically: true, encoding: .utf8)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
+        let (failedStatus, _) = try execute(retry.bootScript)
+        precondition(failedStatus == 1)
+        try "#!/bin/sh\nprintf '%s\\n' \"$@\"\n".write(to: command, atomically: true, encoding: .utf8)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
+        let (retryStatus, retryText) = try execute(retry.bootScript)
+        precondition(retryStatus == 0 && retryText.contains("Retry required"), "Failed settings must not be cached")
         for bad in ["", "\nro.product.model=Injected", "x=y", String(repeating: "a", count: 81)] {
             var invalid = settings
             invalid.deviceName = bad

@@ -11,7 +11,7 @@ ABI runtime. It does not yet have Twoyi-like AOT speed or optional JIT.
 
 The **Build AndroCore IPA** workflow builds the Rust runtime, Swift app,
 gfxstream renderer and MoltenVK on a macOS runner. It runs on pushes to `main`
-and can be started manually from Actions. Download the **AndroCore-0.1.9**
+and can be started manually from Actions. Download the **AndroCore-0.1.10**
 artifact and unzip it to get `AndroCore.ipa` for your usual signing tool.
 The IPA is unsigned. No Apple credentials are needed in Actions. The workflow
 downloads and verifies the pinned Android 13 image and bundles it in the IPA;
@@ -69,6 +69,19 @@ identity overrides are staged over the image without modifying the installed ROM
 The file browser previews Android data, shared storage and ROM files read-only.
 After boot, **Open website in Android** sends an HTTP(S) address to Android's
 browser; browser launch errors are recorded in Log.
+
+The floating **Android controls** button offers volume up/down, power/wake,
+Home, Back and Recents, including when Android's screen is off. Android's battery
+percentage and charging state follow the iPhone through the health service's
+`power_supply` interface. Android polls this interface, so its display can lag
+the iOS value by roughly a minute; other battery measurements are unavailable.
+
+Later boots skip successfully applied setup and unchanged settings. Failed
+settings are retried, and changed settings are applied on the next start. Frame
+readback also reuses a buffer on each render thread instead of allocating a
+full-screen scratch buffer every frame. These changes reduce avoidable work;
+device boot-time and frame-rate improvements still need measurement.
+See [the performance notes](docs/PERFORMANCE.md) for the AOT investigation.
 
 ## Source and local checks
 

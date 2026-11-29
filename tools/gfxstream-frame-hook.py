@@ -26,7 +26,10 @@ void indroid_set_frame_callback(IndroidFrameCallback callback) {
         const uint32_t width = colorBuffer->getWidth();
         const uint32_t height = colorBuffer->getHeight();
         if (width && height && width <= 16384 && height <= 16384) {
-            std::vector<unsigned char> pixels(static_cast<size_t>(width) * height * 4);
+            // Keep one scratch buffer per render thread instead of allocating
+            // a full display-sized vector for every frame.
+            thread_local std::vector<unsigned char> pixels;
+            pixels.resize(static_cast<size_t>(width) * height * 4);
             colorBuffer->readToBytes(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE,
                                      pixels.data(), pixels.size());
             capture(width, height, pixels.data());
@@ -36,4 +39,11 @@ void indroid_set_frame_callback(IndroidFrameCallback callback) {
     if text.count(marker) != 1:
         raise SystemExit("unexpected FrameBuffer.cpp post path")
     text = text.replace(marker, hook, 1)
+    source.write_text(text)
+
+# Upgrade source trees already patched by an earlier AndroCore build.
+old = "            std::vector<unsigned char> pixels(static_cast<size_t>(width) * height * 4);"
+new = "            thread_local std::vector<unsigned char> pixels;\n            pixels.resize(static_cast<size_t>(width) * height * 4);"
+if old in text:
+    text = text.replace(old, new, 1)
     source.write_text(text)

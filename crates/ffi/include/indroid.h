@@ -68,6 +68,12 @@ void indroid_neo_stop(void);
 /* Send an HTTP(S) URL to Android's browser. Returns a guest pid or negative
  * errno. Output and browser launch failures are written to the boot log. */
 int32_t indroid_neo_open_url(const char *url);
+/* percent: -1 = unavailable, otherwise 0..100. State: 0 unknown, 1 unplugged,
+ * 2 charging, 3 full. Android healthd polls the shared power_supply files. */
+int32_t indroid_neo_set_battery(int32_t percent, int32_t state);
+/* Linux keys: volume down/up 114/115, power 116, back 158, home 172,
+ * recents 580. down must be 0 or 1. Returns zero or negative errno. */
+int32_t indroid_neo_key(int32_t code, int32_t down);
 
 #ifdef __cplusplus
 }

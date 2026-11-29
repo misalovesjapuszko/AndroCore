@@ -61,10 +61,27 @@ fn eventhub_discovers_devices_and_receives_host_touches() {
                 kernel.touchscreen.touch(0, 42, 100, 200);
                 kernel.touchscreen.touch(0, 42, 300, 400);
                 kernel.touchscreen.touch(0, -1, 0, 0);
+            } else if bytes == b"HOST_CONTROLS_READY\n" {
+                let kernel = sender
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(Weak::upgrade)
+                    .unwrap();
+                kernel
+                    .battery
+                    .update(indroid_kernel::battery::Snapshot::from_host(63, 2).unwrap());
+                for code in [114, 115, 116, 158, 172, 580] {
+                    kernel.keys.key(code, true);
+                    kernel.keys.key(code, false);
+                }
             }
         }),
     });
     *input_kernel.lock().unwrap() = Some(Arc::downgrade(&kernel));
+    kernel
+        .battery
+        .update(indroid_kernel::battery::Snapshot::from_host(62, 1).unwrap());
     kernel
         .spawn("/bin/input-test", &["/bin/input-test"], &[])
         .unwrap();
@@ -76,5 +93,6 @@ fn eventhub_discovers_devices_and_receives_host_touches() {
     assert!(text.contains("INPUT_DIRECTORY_OK"), "{text}");
     assert!(text.contains("INPUT_DISCOVERY_OK"), "{text}");
     assert!(text.contains("INPUT_TOUCH_OK"), "{text}");
+    assert!(text.contains("HOST_BATTERY_AND_KEYS_OK"), "{text}");
     std::fs::remove_dir_all(root).unwrap();
 }

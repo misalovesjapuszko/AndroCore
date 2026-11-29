@@ -19,6 +19,7 @@ final class NeoController: UIViewController {
     private let retryButton = UIButton(type: .system)
     private let logButton = UIButton(type: .system)
     private let settingsButton = UIButton(type: .system)
+    private let controlsButton = GuestControlsButton()
     private var framePending = false
     private var latestFrame: (Int, Int, Data)?
     private let frameLock = NSLock()
@@ -88,6 +89,16 @@ final class NeoController: UIViewController {
         settingsButton.addTarget(self, action: #selector(showSettings), for: .touchUpInside)
         view.addSubview(settingsButton)
 
+        controlsButton.isHidden = true
+        controlsButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(controlsButton)
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        for name in [UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification,
+                     UIApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(reportBattery), name: name, object: nil)
+        }
+        reportBattery()
+
         activity.hidesWhenStopped = true
         activity.color = BootSplashView.accentColor
         let stack = statusStack
@@ -122,6 +133,10 @@ final class NeoController: UIViewController {
             settingsButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             settingsButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
             settingsButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            controlsButton.widthAnchor.constraint(equalToConstant: 48),
+            controlsButton.heightAnchor.constraint(equalToConstant: 48),
+            controlsButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            controlsButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
         ])
     }
 
@@ -140,6 +155,19 @@ final class NeoController: UIViewController {
     }
 
     @objc private func retryTapped() { start() }
+
+    @objc private func reportBattery() {
+        let device = UIDevice.current
+        let level: Int32 = device.batteryLevel < 0 ? -1 : Int32((device.batteryLevel * 100).rounded())
+        let state: Int32
+        switch device.batteryState {
+        case .unplugged: state = 1
+        case .charging: state = 2
+        case .full: state = 3
+        default: state = 0
+        }
+        _ = indroid_neo_set_battery(level, state)
+    }
 
     /// Console and logcat: selectable, copyable, shareable as a file.
     @objc private func showLog() {
@@ -172,6 +200,7 @@ final class NeoController: UIViewController {
         bootSplash.isHidden = true
         statusStack.isHidden = false
         showingGuestDisplay = false
+        controlsButton.isHidden = true
         splash.isHidden = false
         splash.alpha = 1
         status.text = message
@@ -224,7 +253,10 @@ final class NeoController: UIViewController {
         // forwarded, so browser readiness must not depend only on shell echo.
         let setupExited = s.contains("Service 'androcore-provision'") && s.contains("exited with status 0")
         if s.contains("[boot] emulator setup complete; HOME requested") || setupExited {
-            DispatchQueue.main.async { [weak self] in self?.androidReady = true }
+            DispatchQueue.main.async { [weak self] in
+                self?.androidReady = true
+                self?.controlsButton.isHidden = false
+            }
         }
     }
 

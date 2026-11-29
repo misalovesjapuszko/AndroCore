@@ -22,6 +22,52 @@ pub extern "C" fn indroid_neo_set_frame_callback(frame: Option<NeoFrameFn>, ctx:
 }
 
 static KERNEL: Mutex<Option<Arc<indroid_kernel::Kernel>>> = Mutex::new(None);
+static BATTERY: Mutex<indroid_kernel::battery::Snapshot> =
+    Mutex::new(indroid_kernel::battery::Snapshot::UNKNOWN);
+
+/// Mirror host battery data before boot and while Android is running.
+#[no_mangle]
+pub extern "C" fn indroid_neo_set_battery(level: i32, state: i32) -> i32 {
+    let Some(snapshot) = indroid_kernel::battery::Snapshot::from_host(level, state) else {
+        return -22;
+    };
+    *BATTERY.lock().unwrap() = snapshot;
+    if let Some(kernel) = KERNEL.lock().unwrap().clone() {
+        kernel.battery.update(snapshot);
+    }
+    0
+}
+
+fn allowed_key(code: i32) -> Option<u16> {
+    use indroid_kernel::input::*;
+    let code = u16::try_from(code).ok()?;
+    [
+        KEY_BACK,
+        KEY_HOMEPAGE,
+        KEY_APPSELECT,
+        KEY_POWER,
+        KEY_VOLUMEUP,
+        KEY_VOLUMEDOWN,
+    ]
+    .contains(&code)
+    .then_some(code)
+}
+
+/// Linux evdev key events for guest hardware/navigation controls.
+#[no_mangle]
+pub extern "C" fn indroid_neo_key(code: i32, down: i32) -> i32 {
+    let Some(code) = allowed_key(code) else {
+        return -22;
+    };
+    if down != 0 && down != 1 {
+        return -22;
+    }
+    let Some(kernel) = KERNEL.lock().unwrap().clone() else {
+        return -19;
+    };
+    kernel.keys.key(code, down != 0);
+    0
+}
 
 fn browser_command(url: &str) -> Option<String> {
     if !(url.starts_with("https://") || url.starts_with("http://"))
@@ -174,6 +220,7 @@ pub unsafe extern "C" fn indroid_neo_boot(
         overlays,
         console: Arc::new(move |b: &[u8]| (s2.0)(s2.1 as *mut c_void, b.as_ptr(), b.len())),
     });
+    k.battery.update(*BATTERY.lock().unwrap());
     // GPU: gfxstream backend library (INDROID_GFXSTREAM), e.g. from the app bundle.
     if let Some(lib) = std::env::var_os("INDROID_GFXSTREAM") {
         match indroid_gpu::KernelBackend::load(std::path::Path::new(&lib)) {
@@ -224,6 +271,20 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn host_bridge_rejects_invalid_battery_and_keys() {
+        for code in [114, 115, 116, 158, 172, 580] {
+            assert_eq!(allowed_key(code), Some(code as u16));
+        }
+        for code in [-1, 0, 65536, 114 + 65536] {
+            assert!(allowed_key(code).is_none());
+        }
+        assert_eq!(indroid_neo_key(-1, 1), -22);
+        assert_eq!(indroid_neo_key(116, 2), -22);
+        assert_eq!(indroid_neo_set_battery(101, 2), -22);
+        assert_eq!(indroid_neo_set_battery(50, 9), -22);
+    }
 
     #[test]
     fn browser_urls_are_quoted_and_non_web_schemes_are_rejected() {

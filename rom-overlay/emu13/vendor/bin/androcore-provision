@@ -2,9 +2,14 @@
 # Complete the emulator setup without SdkSetup's unsupported Wi-Fi step.
 # Explicitly invoked through sh: iOS may strip execute bits from bundle data.
 set -e
-cmd settings put global device_provisioned 1
-cmd settings --user 0 put secure user_setup_complete 1
-cmd package disable-user --user 0 com.android.sdksetup
+marker=/data/local/tmp/androcore-provision-v1
+if [ ! -f "$marker" ]; then
+    cmd settings put global device_provisioned 1
+    cmd settings --user 0 put secure user_setup_complete 1
+    cmd package disable-user --user 0 com.android.sdksetup
+    mkdir -p /data/local/tmp
+    : > "$marker"
+fi
 if [ -f /vendor/bin/androcore-user-settings ]; then
     if /system/bin/sh /vendor/bin/androcore-user-settings; then
         echo '[settings] saved Android settings applied'

@@ -37,6 +37,14 @@ static int equal(const char *a, const char *b) {
 }
 static long open_device(const char *name) { return sc(56, -100, (long)name, 2 | 0x800, 0); }
 static long query(int fd, u32 request, void *out) { return sc(29, fd, request, (long)out, 0); }
+static void expect_file(const char *path, const char *expected) {
+    long fd = sc(56, -100, (long)path, 0, 0);
+    check(fd >= 0, path);
+    char value[64] = {0};
+    long size = sc(63, fd, (long)value, sizeof(value)-1, 0);
+    check(size > 0 && equal(value, expected), path);
+    sc(57, fd, 0, 0, 0);
+}
 
 __attribute__((noreturn)) void _start(void) {
     long dir = sc(56, -100, (long)"/dev/input", 0x10000, 0);
@@ -104,5 +112,20 @@ __attribute__((noreturn)) void _start(void) {
     check(reports == 3 && down && up && startx && endx && starty && endy && tracking && lift, "complete host down/move/up sequence");
     check(sc(63, touch, (long)events, sizeof(events), 0) == -11, "read drains the event queue");
     say("INPUT_TOUCH_OK\n");
+    expect_file("/sys/class/power_supply/battery/capacity", "62\n");
+    expect_file("/sys/class/power_supply/battery/status", "Discharging\n");
+    expect_file("/sys/class/power_supply/ac/online", "0\n");
+    say("HOST_CONTROLS_READY\n");
+    expect_file("/sys/class/power_supply/battery/capacity", "63\n");
+    expect_file("/sys/class/power_supply/battery/status", "Charging\n");
+    expect_file("/sys/class/power_supply/ac/online", "1\n");
+    bytes = sc(63, keys, (long)events, sizeof(events), 0);
+    check(bytes == 24 * (long)sizeof(struct event), "six host key presses and releases with SYN_REPORT");
+    const int codes[6] = {114, 115, 116, 158, 172, 580};
+    for (int i = 0; i < 6; ++i) {
+        check(events[i*4].type == 1 && events[i*4].code == codes[i] && events[i*4].value == 1, "host key down");
+        check(events[i*4+2].type == 1 && events[i*4+2].code == codes[i] && events[i*4+2].value == 0, "host key up");
+    }
+    say("HOST_BATTERY_AND_KEYS_OK\n");
     finish(0);
 }

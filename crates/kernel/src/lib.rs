@@ -18,6 +18,7 @@
 )]
 
 pub mod ashmem;
+pub mod battery;
 pub mod binder;
 pub mod bpf;
 pub mod elf;
@@ -101,6 +102,7 @@ pub struct Kernel {
     pub insns: AtomicU64,
     pub touchscreen: Arc<input::InputDevice>,
     pub keys: Arc<input::InputDevice>,
+    pub battery: Arc<battery::Battery>,
     /// Sampling profile of guest code pages (INDROID_PROFILE=<out file>).
     pub profile: Option<profile::Profile>,
 }
@@ -112,6 +114,11 @@ impl Kernel {
         *CONSOLE.lock() = Some(cfg.console.clone());
         let console = fd::Console::new(cfg.console.clone());
         let mut vfs = vfs::Vfs::new(&cfg.rom, &cfg.state);
+        let battery = Arc::new(battery::Battery::default());
+        vfs.add_mount(
+            "/sys/class/power_supply",
+            vfs::MountKind::Synthetic(Arc::new(battery::BatteryFs(battery.clone()))),
+        );
         vfs.overlays = cfg.overlays.clone();
         selinux::init(&cfg.rom);
         vfs.add_mount(
@@ -143,6 +150,7 @@ impl Kernel {
                 },
             ),
             keys: input::InputDevice::new("indroid-keys", input::DeviceKind::Keys),
+            battery,
             profile: std::env::var_os("INDROID_PROFILE").map(|p| profile::Profile::new(p.into())),
         });
         k.install_devices();
