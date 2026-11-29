@@ -108,7 +108,16 @@ if "indroid_empty.cpp" not in t:
 for name in ("VkCommonOperations.cpp", "VkDecoderGlobalState.cpp"):
     f = pathlib.Path(sys.argv[1]) / "host/vulkan" / name
     t = f.read_text()
-    f.write_text(t.replace("VK_MVK_MACOS_SURFACE_EXTENSION_NAME", '"VK_EXT_metal_surface"'))
+    t = t.replace("VK_MVK_MACOS_SURFACE_EXTENSION_NAME", '"VK_EXT_metal_surface"')
+    # iOS opens MoltenVK as an ICD directly, without the desktop Vulkan loader.
+    # VK_KHR_portability_enumeration belongs to that loader and is absent from
+    # the ICD's extension list. Retain Metal/AHB support without requiring or
+    # enabling this unavailable extension or its instance flag.
+    t = t.replace("        VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,\n", "")
+    t = t.replace("            res.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);\n", "")
+    t = t.replace("        instCi.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;\n", "")
+    t = t.replace("            createInfoFiltered.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;\n", "")
+    f.write_text(t)
 PY_PATCH
 
 sdk=$(xcrun --sdk iphoneos --show-sdk-path)

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <thread>
 #include <vector>
+#include <string>
 #include "gfxstream/virtio-gpu-gfxstream-renderer.h"
 #include "host-common/address_space_graphics_types.h"
 #include "Hwc2.h"
@@ -23,10 +24,17 @@ extern "C" void indroid_set_frame_callback(void (*)(uint32_t, uint32_t, const un
 static void fence(void*, stream_renderer_fence*) {}
 
 int main() {
+    const char* requestedIcd = std::getenv("ANDROID_EMU_VK_ICD");
+    const bool expectMoltenVk = requestedIcd && std::string(requestedIcd) == "moltenvk";
     int cookie = 0;
     stream_renderer_param params[] = {{1, (uintptr_t)&cookie}, {2, (1u << 5) | (1u << 3)},
                                      {3, (uintptr_t)fence}, {4, 16}, {5, 16}};
     check(stream_renderer_init(params, 5) == 0, "renderer init");
+    if (expectMoltenVk) {
+        const char* selected = std::getenv("ANDROID_EMU_VK_ICD");
+        check(selected && std::string(selected) == "moltenvk", "renderer cleared explicit MoltenVK selection");
+        std::puts("GPU_MOLTENVK_SELECTION_OK");
+    }
     indroid_set_frame_callback(frame);
     check(stream_renderer_context_create(1, 5, "smoke", 0) == 0, "context create");
     constexpr uint32_t bufferSize = 1 << 20;

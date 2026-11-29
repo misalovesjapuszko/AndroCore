@@ -11,7 +11,7 @@ ABI runtime. It does not yet have Twoyi-like AOT speed or optional JIT.
 
 The **Build AndroCore IPA** workflow builds the Rust runtime, Swift app,
 gfxstream renderer and MoltenVK on a macOS runner. It runs on pushes to `main`
-and can be started manually from Actions. Download the **AndroCore-0.1.5**
+and can be started manually from Actions. Download the **AndroCore-0.1.6**
 artifact and unzip it to get `AndroCore.ipa` for your usual signing tool.
 The IPA is unsigned. No Apple credentials are needed in Actions. The workflow
 downloads and verifies the pinned Android 13 image and bundles it in the IPA;

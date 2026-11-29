@@ -20,6 +20,10 @@ jobs:
         env:
           GFX_DIR: ${{ github.workspace }}/build/gfx-vulkan
           GFX_DECODERS: vulkan,composer
+          # Exercise the selection contract with the Linux Vulkan loader.
+          # Metal/AHB handling itself still needs the physical iOS retest.
+          ANDROID_EMU_VK_ICD: moltenvk
+          ANDROID_EMU_VK_LOADER_PATH: libvulkan.so.1
         run: |
           for icd in /usr/share/vulkan/icd.d/lvp_icd*.json; do
             if [[ -f "$icd" ]]; then export VK_ICD_FILENAMES="$icd"; break; fi

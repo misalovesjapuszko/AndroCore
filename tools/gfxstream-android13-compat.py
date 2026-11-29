@@ -9,6 +9,25 @@ The feature is optional; reporting it unsupported keeps these APIs consistent.
 import pathlib
 import sys
 
+# The app loads MoltenVK directly. Clearing its ICD name selects the generic
+# host path: no Metal external memory and no VK_MVK_moltenvk marker for the
+# Android 13 guest, which consequently disables AHardwareBuffer/EGL imports.
+config = pathlib.Path(sys.argv[1]) / "host/gl/gl-host-common/opengl/emugl_config.cpp"
+text = config.read_text()
+old = '''    if (config->use_host_vulkan) {
+        android::base::setEnvironmentVariable("ANDROID_EMU_VK_ICD", "");
+    } else if (sCurrentRenderer == SELECTED_RENDERER_SWIFTSHADER_INDIRECT) {'''
+new = '''    if (config->use_host_vulkan) {
+        // indroid: retain explicit MoltenVK selection for Metal/AHB sharing.
+        if (android::base::getEnvironmentVariable("ANDROID_EMU_VK_ICD") != "moltenvk") {
+            android::base::setEnvironmentVariable("ANDROID_EMU_VK_ICD", "");
+        }
+    } else if (sCurrentRenderer == SELECTED_RENDERER_SWIFTSHADER_INDIRECT) {'''
+if "indroid: retain explicit MoltenVK selection" not in text:
+    if text.count(old) != 1:
+        raise SystemExit("unexpected emuglConfig_setupEnv host Vulkan branch")
+    config.write_text(text.replace(old, new, 1))
+
 source = pathlib.Path(sys.argv[1]) / "host/vulkan/VkDecoderGlobalState.cpp"
 text = source.read_text()
 marker = "        // Disable a set of Vulkan features if BypassVulkanDeviceFeatureOverrides is NOT enabled.\n"
