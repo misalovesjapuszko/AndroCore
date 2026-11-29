@@ -26,6 +26,18 @@ xcrun -sdk "$sdk" swiftc -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   ios/Sources/*.swift -o "$app/AndroCore"
 cp ios/Info.plist "$app/Info.plist"
+xcrun actool ios/Assets.xcassets --compile "$app" --platform "$sdk" \
+  --minimum-deployment-target 15.0 --target-device iphone --target-device ipad \
+  --app-icon AppIcon --output-partial-info-plist build/icon-info.plist
+python3 - "$app/Info.plist" build/icon-info.plist <<'PY'
+import plistlib
+import sys
+from pathlib import Path
+plist = Path(sys.argv[1])
+info = plistlib.loads(plist.read_bytes())
+info.update(plistlib.loads(Path(sys.argv[2]).read_bytes()))
+plist.write_bytes(plistlib.dumps(info))
+PY
 # indroid neo: our patches layered over the Android ROM.
 cp -Rp rom-overlay "$app/rom-overlay"
 mkdir -p "$app/Licenses"

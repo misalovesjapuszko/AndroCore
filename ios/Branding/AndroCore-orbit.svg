@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>AndroCore geometric app icon</title>
+<rect x="0" y="0" width="1024" height="1024" rx="0" fill="#0B1626"/>
+<ellipse cx="512.0" cy="512.0" rx="366.0" ry="212.0" fill="none" stroke="#365B6A" stroke-width="30" transform="rotate(-36 512 512)"/>
+<polygon points="512,292 702,402 702,622 512,732 322,622 322,402" fill="#8AF7B0"/>
+<polygon points="512,406 603,459 603,565 512,618 421,565 421,459" fill="#0B1626"/>
+<ellipse cx="512.0" cy="512.0" rx="366.0" ry="212.0" fill="none" stroke="#E7FFF0" stroke-width="24" transform="rotate(36 512 512)"/>
+<circle cx="796.0" cy="700.0" r="32.0" fill="#8AF7B0"/>
+</svg>

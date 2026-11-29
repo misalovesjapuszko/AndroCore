@@ -61,3 +61,10 @@ REQUIRE_GFXSTREAM=1 ios/build-ipa.sh
 
 Licensed under [Apache-2.0](LICENSE). Android and graphics dependencies retain
 their own licenses.
+
+## App icon
+
+The Core Chip icon is built from geometric vector shapes. The SVG sources and
+1024-pixel PNG alternatives are in `ios/Branding`; the iPhone, iPad and marketing
+sizes live in `ios/Assets.xcassets`. No AI image generator is used.
+Regenerate them with `python3 tools/make-icons.py` (Pillow required).
