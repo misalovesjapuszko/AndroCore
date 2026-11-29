@@ -2,17 +2,17 @@ import UIKit
 import os
 
 /// AndroCore: Android 13 (arm64) starts the moment the app opens. The first launch
-/// downloads the system image from Google's public SDK repository and installs it;
+/// installs the system image bundled in the IPA;
 /// every launch after that boots straight away. There is nothing to tap: the
 /// launch screen is followed by a quiet status view that matches it (no flash),
 /// then by Android's own display.
 final class NeoController: UIViewController {
-    static let imageURL = URL(string: "https://dl.google.com/android/repository/sys-img/android/arm64-v8a-33_r02.zip")!
     private let fm = FileManager.default
     private var timer: Timer?
     private let display = DisplayView()
     private let splash = UIView()
     private let progress = UIProgressView(progressViewStyle: .default)
+    private let activity = UIActivityIndicatorView(style: .medium)
     private let status = UILabel()
     private let retryButton = UIButton(type: .system)
     private let logButton = UIButton(type: .system)
@@ -71,7 +71,8 @@ final class NeoController: UIViewController {
         logButton.addTarget(self, action: #selector(showLog), for: .touchUpInside)
         splash.addSubview(logButton)
 
-        let stack = UIStackView(arrangedSubviews: [status, progress, retryButton])
+        activity.hidesWhenStopped = true
+        let stack = UIStackView(arrangedSubviews: [status, activity, progress, retryButton])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 12
@@ -110,9 +111,10 @@ final class NeoController: UIViewController {
     private func start() {
         retryButton.isHidden = true
         progress.isHidden = false
-        setProgress(0)
+        progress.progress = 0
+        progress.accessibilityValue = "0 percent"
         LogStore.shared.append("[app] start: ROM \(romReady ? "installed" : "missing")\n")
-        if romReady { boot(from: 0) } else { download() }
+        if romReady { boot(from: 0) } else { installBundledROM() }
     }
 
     @objc private func retryTapped() { start() }
@@ -129,6 +131,7 @@ final class NeoController: UIViewController {
 
     private func fail(_ message: String) {
         timer?.invalidate()
+        activity.stopAnimating()
         progress.isHidden = true
         status.text = message
         retryButton.isHidden = false
@@ -170,35 +173,17 @@ final class NeoController: UIViewController {
 
     private func append(_ s: String) { LogStore.shared.append(s) }
 
-    private func download() {
-        status.text = "Preparing Android 13 for first launch…"
-        let task = URLSession.shared.downloadTask(with: Self.imageURL) { [weak self] tmp, _, error in
-            guard let self else { return }
-            guard let tmp, error == nil else {
-                DispatchQueue.main.async {
-                    self.fail("Couldn’t download Android. Check your connection and try again.")
-                    self.append("[download] \(error?.localizedDescription ?? "unknown error")\n")
-                }
-                return
-            }
-            let zip = self.base.appendingPathComponent("image.zip")
-            try? self.fm.createDirectory(at: self.base, withIntermediateDirectories: true)
-            try? self.fm.removeItem(at: zip)
-            try? self.fm.moveItem(at: tmp, to: zip)
-            DispatchQueue.main.async {
-                self.timer?.invalidate()
-                self.status.text = "Installing Android…"
-                self.setProgress(0.62)
-            }
-            DispatchQueue.global(qos: .userInitiated).async { self.install(zip) }
+    private func installBundledROM() {
+        guard let zip = Bundle.main.url(forResource: "Android13", withExtension: "zip") else {
+            fail("This build is missing Android 13. Install the full AndroCore IPA.")
+            return
         }
-        task.resume()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self, task.state == .running, task.countOfBytesExpectedToReceive > 0 else { return }
-            let p = Double(task.countOfBytesReceived) / Double(task.countOfBytesExpectedToReceive)
-            self.status.text = String(format: "Downloading Android 13 · %.0f%%", p * 100)
-            self.setProgress(Float(p) * 0.6)
-        }
+        timer?.invalidate()
+        status.text = "Installing bundled Android 13…"
+        progress.isHidden = true
+        activity.startAnimating()
+        append("[install] using bundled Android13.zip; no download required\n")
+        DispatchQueue.global(qos: .userInitiated).async { self.install(zip) }
     }
 
     private func install(_ zip: URL) {
@@ -209,13 +194,14 @@ final class NeoController: UIViewController {
             let s = String(decoding: UnsafeBufferPointer(start: text, count: len), as: UTF8.self)
             me.append("[install] \(s)\n")
         }, ctx)
-        try? fm.removeItem(at: zip)
         DispatchQueue.main.async {
             if rc == 0 { self.boot(from: 0.7) } else { self.fail("Couldn’t install Android.") }
         }
     }
 
     private func boot(from base: Float) {
+        activity.stopAnimating()
+        progress.isHidden = false
         status.text = "Starting Android…"
         setProgress(base)
         let overlay = Bundle.main.url(forResource: "rom-overlay", withExtension: nil)!

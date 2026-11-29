@@ -6,6 +6,10 @@ app=${1:?usage: verify-ios-bundle.sh path/to/indroid.app}
 fail=0
 check() { echo "FAIL: $*"; fail=1; }
 
+source "$(dirname "$0")/../ios/Android13-image.env"
+echo "$ANDROID13_SHA256  $app/Android13.zip" | shasum -a 256 -c - || check "bundled Android 13 is missing or corrupt"
+[[ -s "$app/Licenses/NOTICE-Android13.txt" ]] || check "Android image notices missing"
+
 for f in "$app/Frameworks/libgfxstream_backend.dylib" "$app/Frameworks/MoltenVK.framework/MoltenVK"; do
     [[ -f "$f" ]] || { check "missing $f"; continue; }
     echo "== $f"

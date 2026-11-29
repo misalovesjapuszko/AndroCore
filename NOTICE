@@ -5,7 +5,8 @@ https://github.com/flyingsquirrel0419/indroid
 Base revision: 824c4836439bc9e15d2fb747796af69a9339477f
 The indroid runtime and this derivative are licensed under Apache-2.0.
 
-Android is developed by the Android Open Source Project. AndroCore downloads
-the Android 13 system image from Google's Android SDK repository on first use.
+Android is developed by the Android Open Source Project. AndroCore bundles
+the Android 13 system image from Google's Android SDK repository. Its notices
+are included in the app's Licenses/NOTICE-Android13.txt.
 Android, gfxstream, aemu, MoltenVK, Vulkan and other dependencies retain their
 respective copyright notices and licenses. AndroCore is an independent project.

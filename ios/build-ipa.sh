@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+tools/fetch-bundled-rom.sh
 
 if [[ "${SIMULATOR:-0}" == "1" ]]; then
   rust_target=aarch64-apple-ios-sim
@@ -29,6 +30,8 @@ cp ios/Info.plist "$app/Info.plist"
 cp -Rp rom-overlay "$app/rom-overlay"
 mkdir -p "$app/Licenses"
 cp LICENSE NOTICE "$app/Licenses/"
+cp build/rom/NOTICE-Android13.txt "$app/Licenses/"
+cp build/rom/Android13.zip "$app/Android13.zip"
 # GPU: gfxstream renderer + MoltenVK (tools/build-gfxstream-ios.sh). Device builds only.
 # REQUIRE_GFXSTREAM=1 (CI) turns a missing renderer into an error instead of a display-less app.
 gfx_out=${GFX_DIR:-build/gfx-ios}/out
