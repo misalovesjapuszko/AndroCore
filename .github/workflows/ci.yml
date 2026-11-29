@@ -30,6 +30,7 @@ jobs:
           done
           : "${VK_ICD_FILENAMES:?lavapipe ICD missing}"
           tools/build-gfxstream.sh
+          tools/test-gfxstream-metal-import.sh
           tools/test-gfxstream-composer.sh
   test:
     runs-on: ubuntu-24.04

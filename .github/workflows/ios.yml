@@ -33,14 +33,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/gfx-ios/out
-          key: gfx-ios-${{ hashFiles('tools/build-gfxstream.sh', 'tools/build-gfxstream-ios.sh', 'tools/gfxstream-*.py') }}
+          key: gfx-ios-${{ hashFiles('tools/build-gfxstream.sh', 'tools/build-gfxstream-ios.sh', 'tools/gfxstream-*.py', 'tools/gfxstream-*.h') }}
       - run: tools/build-gfxstream-ios.sh
+      - name: Check dedicated Metal image imports
+        run: GFX_DIR=build/gfx-ios tools/test-gfxstream-metal-import.sh
       - run: ios/build-ipa.sh
         env:
           REQUIRE_GFXSTREAM: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroCore-0.1.6
+          name: AndroCore-0.1.7
           path: build/AndroCore.ipa
           if-no-files-found: error
           retention-days: 14

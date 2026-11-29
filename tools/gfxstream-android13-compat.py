@@ -9,6 +9,22 @@ The feature is optional; reporting it unsupported keeps these APIs consistent.
 import pathlib
 import sys
 
+# Shared, portable bind logic is tested against a driver that enforces the
+# dedicated-image rule. Only Apple MemoryInfo records carry this extra state.
+root = pathlib.Path(sys.argv[1])
+(root / "host/vulkan/IndroidMetalImageImport.h").write_text(
+    pathlib.Path(__file__).with_name("gfxstream-metal-image-import.h").read_text()
+)
+internal = root / "host/vulkan/VkDecoderInternalStructs.h"
+text = internal.read_text()
+if "IndroidMetalImageImport.h" not in text:
+    text = text.replace("#include <vulkan/vulkan.h>\n", "#include <vulkan/vulkan.h>\n\n#ifdef __APPLE__\n#include \"IndroidMetalImageImport.h\"\n#endif\n", 1)
+    marker = "    std::optional<HandleType> boundBuffer;\n    // ColorBuffer, provided via vkAllocateMemory().\n    std::optional<HandleType> boundColorBuffer;\n"
+    if text.count(marker) != 1:
+        raise SystemExit("unexpected MemoryInfo ColorBuffer member")
+    text = text.replace(marker, marker + "#ifdef __APPLE__\n    std::optional<IndroidMetalImageImport> deferredMetalImageImport;\n#endif\n", 1)
+    internal.write_text(text)
+
 # The app loads MoltenVK directly. Clearing its ICD name selects the generic
 # host path: no Metal external memory and no VK_MVK_moltenvk marker for the
 # Android 13 guest, which consequently disables AHardwareBuffer/EGL imports.
@@ -30,6 +46,105 @@ if "indroid: retain explicit MoltenVK selection" not in text:
 
 source = pathlib.Path(sys.argv[1]) / "host/vulkan/VkDecoderGlobalState.cpp"
 text = source.read_text()
+# Android 13's ResourceTracker deliberately strips the dedicated allocation
+# struct from AHB imports. Upstream's fallback dedicates to the host ColorBuffer
+# image (on a different VkDevice), which MoltenVK rejects at the guest bind.
+if "indroid: defer Metal image dedication" not in text:
+    start = text.index("                    if (dedicatedAllocInfoPtr == nullptr || localDedicatedAllocInfo.image == VK_NULL_HANDLE) {")
+    end = text.index("                    MTLResource_id cbExtMemoryHandle", start)
+    text = text[:start] + '''                    // indroid: defer Metal image dedication until the guest binds.
+                    // The unbound heap import below retains the payload and any
+                    // CPU mapping. Never dedicate it to the host's ColorBuffer.
+                    shouldUseDedicatedAllocInfo = dedicatedAllocInfoPtr &&
+                        localDedicatedAllocInfo.image != VK_NULL_HANDLE;
+
+''' + text[end:]
+    old = """        if (importCbInfoPtr) {
+            memoryInfo.boundColorBuffer = importCbInfoPtr->colorBuffer;
+        }
+"""
+    new = """        if (importCbInfoPtr) {
+            memoryInfo.boundColorBuffer = importCbInfoPtr->colorBuffer;
+#ifdef __APPLE__
+            if (m_vkEmulation->supportsMoltenVk() && !shouldUseDedicatedAllocInfo) {
+                memoryInfo.deferredMetalImageImport.emplace(importInfoMetalHandle.handle, pAllocator);
+            }
+#endif
+        }
+"""
+    if text.count(old) != 1:
+        raise SystemExit("unexpected imported ColorBuffer memory tracking")
+    text = text.replace(old, new, 1)
+
+    old = """        VALIDATE_REQUIRED_HANDLE(memory);
+        VkResult result = vk->vkBindImageMemory(device, image, memory, memoryOffset);
+        if (result != VK_SUCCESS) {
+            return result;
+        }
+
+        std::lock_guard<std::mutex> lock(mMutex);
+"""
+    new = """        VALIDATE_REQUIRED_HANDLE(memory);
+        VkResult result;
+#ifdef __APPLE__
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            auto* info = android::base::find(mMemoryInfo, memory);
+            if (!info) return VK_ERROR_OUT_OF_HOST_MEMORY;
+            if (info->deferredMetalImageImport) {
+                result = info->deferredMetalImageImport->bind(
+                    device, image, memoryOffset, info->size, info->memoryIndex,
+                    vk->vkAllocateMemory, vk->vkBindImageMemory, vk->vkFreeMemory);
+            } else {
+                result = vk->vkBindImageMemory(device, image, memory, memoryOffset);
+            }
+        }
+#else
+        result = vk->vkBindImageMemory(device, image, memory, memoryOffset);
+#endif
+        if (result != VK_SUCCESS) {
+            return result;
+        }
+
+        std::lock_guard<std::mutex> lock(mMutex);
+"""
+    if text.count(old) != 1:
+        raise SystemExit("unexpected performBindImageMemory body")
+    text = text.replace(old, new, 1)
+
+    marker = """                if (deviceInfo->needEmulatedDecompression(imageInfo->cmpInfo)) {
+                    needEmulation = true;
+                    break;
+                }
+"""
+    patch = """#ifdef __APPLE__
+                auto* memoryInfo = android::base::find(mMemoryInfo, pBindInfos[i].memory);
+                if (memoryInfo && memoryInfo->deferredMetalImageImport) {
+                    needEmulation = true;
+                    break;
+                }
+#endif
+"""
+    if text.count(marker) != 1:
+        raise SystemExit("unexpected vkBindImageMemory2 emulation selection")
+    text = text.replace(marker, patch + marker, 1)
+
+    marker = """        if (memoryInfo.needUnmap && memoryInfo.ptr) {
+            deviceDispatch->vkUnmapMemory(device, memory);
+        }
+"""
+    patch = """#ifdef __APPLE__
+        if (memoryInfo.deferredMetalImageImport) {
+            // Release the dedicated image import before its heap owner.
+            memoryInfo.deferredMetalImageImport->release(device, deviceDispatch->vkFreeMemory);
+        }
+#endif
+"""
+    if text.count(marker) != 1:
+        raise SystemExit("unexpected destroyMemoryWithExclusiveInfo body")
+    text = text.replace(marker, patch + marker, 1)
+    source.write_text(text)
+
 marker = "        // Disable a set of Vulkan features if BypassVulkanDeviceFeatureOverrides is NOT enabled.\n"
 patch = '''        // indroid Android 13 compatibility: ranchu does not advertise
         // VK_EXT_host_query_reset although ANGLE requests it when this core
