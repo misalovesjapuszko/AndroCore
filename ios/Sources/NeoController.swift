@@ -220,7 +220,10 @@ final class NeoController: UIViewController {
 
     private func append(_ s: String) {
         LogStore.shared.append(s)
-        if s.contains("[boot] emulator setup complete; HOME requested") {
+        // init's completion line survives builds where service stdout is not
+        // forwarded, so browser readiness must not depend only on shell echo.
+        let setupExited = s.contains("Service 'androcore-provision'") && s.contains("exited with status 0")
+        if s.contains("[boot] emulator setup complete; HOME requested") || setupExited {
             DispatchQueue.main.async { [weak self] in self?.androidReady = true }
         }
     }

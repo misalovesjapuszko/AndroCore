@@ -44,7 +44,7 @@ jobs:
           REQUIRE_GFXSTREAM: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroCore-0.1.8
+          name: AndroCore-0.1.9
           path: build/AndroCore.ipa
           if-no-files-found: error
           retention-days: 14

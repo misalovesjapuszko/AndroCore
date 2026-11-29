@@ -199,11 +199,14 @@ impl Node for InputReader {
         };
         let touch = matches!(self.dev.kind, DeviceKind::Touchscreen { .. });
         match nr {
-            0x01 => put(&0x010001i32.to_le_bytes()), // EVIOCGVERSION
+            // Fixed-size evdev records return zero, unlike the variable-size
+            // strings/bitmaps below. Android EventHub rejects any nonzero
+            // EVIOCGVERSION / EVIOCGID result and never registers the device.
+            0x01 => put(&0x010001i32.to_le_bytes()).map(|_| 0), // EVIOCGVERSION
             0x02 => {
                 // EVIOCGID: bustype, vendor, product, version
                 let id: [u16; 4] = [0x06, 0x18d1, if touch { 0x4ee1 } else { 0x4ee2 }, 1];
-                put(&id.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>())
+                put(&id.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>()).map(|_| 0)
             }
             0x03 | 0x04 => Ok(0), // EVIOCGREP / EVIOCSREP
             0x06 => put(&[self.dev.name.as_bytes(), b"\0"].concat()), // EVIOCGNAME
@@ -272,7 +275,7 @@ impl Node for InputReader {
                     _ => (0, 0),
                 };
                 let v: [i32; 6] = [0, min, max, 0, 0, 0];
-                put(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())
+                put(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>()).map(|_| 0)
             }
             0x90 | 0xa0 | 0x91 => Ok(0), // EVIOCGRAB, EVIOCSCLOCKID, EVIOCREVOKE
             _ => Ok(0),

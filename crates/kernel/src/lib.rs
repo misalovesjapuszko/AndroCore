@@ -179,6 +179,7 @@ impl Kernel {
             "sys/fs/bpf",
             "sys/kernel/debug/tracing",
             "dev/dri",
+            "dev/input",
             "dev/socket",
             "dev/pts",
             "dev/dm-user",
