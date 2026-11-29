@@ -6,16 +6,16 @@ if [[ "${SIMULATOR:-0}" == "1" ]]; then
   rust_target=aarch64-apple-ios-sim
   sdk=iphonesimulator
   swift_target=arm64-apple-ios15.0-simulator
-  app=build/sim/indroid.app
+  app=build/sim/AndroCore.app
 else
   rust_target=aarch64-apple-ios
   sdk=iphoneos
   swift_target=arm64-apple-ios15.0
-  app=build/Payload/indroid.app
+  app=build/Payload/AndroCore.app
   rm -rf build/Payload
 fi
 
-cargo build --profile release-ffi -p indroid-ffi --target "$rust_target"
+cargo build --locked --profile release-ffi -p indroid-ffi --target "$rust_target"
 rm -rf "$app"
 mkdir -p "$app"
 xcrun -sdk "$sdk" swiftc -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
@@ -23,10 +23,12 @@ xcrun -sdk "$sdk" swiftc -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
   -L "target/$rust_target/release-ffi" -lindroid_ffi \
   -framework UIKit -framework Security -framework SystemConfiguration -lc++ \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
-  ios/Sources/*.swift -o "$app/indroid"
+  ios/Sources/*.swift -o "$app/AndroCore"
 cp ios/Info.plist "$app/Info.plist"
 # indroid neo: our patches layered over the Android ROM.
 cp -Rp rom-overlay "$app/rom-overlay"
+mkdir -p "$app/Licenses"
+cp LICENSE NOTICE "$app/Licenses/"
 # GPU: gfxstream renderer + MoltenVK (tools/build-gfxstream-ios.sh). Device builds only.
 # REQUIRE_GFXSTREAM=1 (CI) turns a missing renderer into an error instead of a display-less app.
 gfx_out=${GFX_DIR:-build/gfx-ios}/out
@@ -43,6 +45,6 @@ if [[ "${SIMULATOR:-0}" != "1" ]]; then
 fi
 printf 'APPL????' > "$app/PkgInfo"
 if [[ "${SIMULATOR:-0}" != "1" ]]; then
-  rm -f build/indroid.ipa
-  (cd build && zip -qry indroid.ipa Payload)
+  rm -f build/AndroCore.ipa
+  (cd build && zip -qry AndroCore.ipa Payload)
 fi

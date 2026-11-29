@@ -1,7 +1,7 @@
 import UIKit
 import os
 
-/// indroid: Android 13 (arm64) starts the moment the app opens. The first launch
+/// AndroCore: Android 13 (arm64) starts the moment the app opens. The first launch
 /// downloads the system image from Google's public SDK repository and installs it;
 /// every launch after that boots straight away. There is nothing to tap: the
 /// launch screen is followed by a quiet status view that matches it (no flash),
@@ -262,10 +262,10 @@ final class NeoController: UIViewController {
 
 /// Persists everything the app and Android print to a file, so the log survives a
 /// crash or a jetsam kill and can be exported afterwards (also visible in the Files
-/// app under indroid > indroid.log). The previous run is kept as indroid.previous.log.
+/// app under AndroCore > AndroCore.log). The previous run is kept as AndroCore.previous.log.
 final class LogStore {
     static let shared = LogStore()
-    private let queue = DispatchQueue(label: "indroid.log")
+    private let queue = DispatchQueue(label: "dev.androcore.log")
     private var handle: FileHandle?
     private var written = 0
     private let limit = 24 * 1024 * 1024
@@ -274,8 +274,8 @@ final class LogStore {
 
     private init() {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        url = dir.appendingPathComponent("indroid.log")
-        previousURL = dir.appendingPathComponent("indroid.previous.log")
+        url = dir.appendingPathComponent("AndroCore.log")
+        previousURL = dir.appendingPathComponent("AndroCore.previous.log")
         let fm = FileManager.default
         try? fm.removeItem(at: previousURL)
         try? fm.moveItem(at: url, to: previousURL)
@@ -283,7 +283,7 @@ final class LogStore {
         handle = try? FileHandle(forWritingTo: url)
         let info = ProcessInfo.processInfo
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        append("[app] indroid \(version), iOS \(info.operatingSystemVersionString), \(info.physicalMemory / 1_048_576) MB RAM, \(os_proc_available_memory() / 1_048_576) MB available\n")
+        append("[app] AndroCore \(version), iOS \(info.operatingSystemVersionString), \(info.physicalMemory / 1_048_576) MB RAM, \(os_proc_available_memory() / 1_048_576) MB available\n")
     }
 
     func append(_ text: String) {
