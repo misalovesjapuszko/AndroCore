@@ -3,3 +3,15 @@
 # restarts it forever. `stop` marks it disabled, so class_start main skips it.
 on init
     stop goldfish-logcat
+
+# SdkSetup assumes a WifiManager, but this runtime has no Wi-Fi hardware.
+# Run after Android's services are ready, including on an existing data image.
+on property:sys.boot_completed=1
+    start androcore-provision
+
+service androcore-provision /system/bin/sh /vendor/bin/androcore-provision
+    user root
+    group root system shell log
+    disabled
+    oneshot
+    stdio_to_kmsg

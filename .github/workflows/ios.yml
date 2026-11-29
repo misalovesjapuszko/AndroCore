@@ -29,6 +29,8 @@ jobs:
           build/frame-visibility-tests
           swiftc -O ios/Sources/GuestOverlay.swift tests/swift/GuestOverlayTests.swift -o build/guest-overlay-tests
           build/guest-overlay-tests
+          swiftc -O ios/Sources/GuestOverlay.swift ios/Sources/GuestSettings.swift tests/swift/GuestSettingsTests.swift -o build/guest-settings-tests
+          build/guest-settings-tests
       - name: Cache gfxstream + MoltenVK
         uses: actions/cache@v4
         with:
@@ -42,7 +44,7 @@ jobs:
           REQUIRE_GFXSTREAM: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroCore-0.1.7
+          name: AndroCore-0.1.8
           path: build/AndroCore.ipa
           if-no-files-found: error
           retention-days: 14

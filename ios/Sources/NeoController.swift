@@ -18,11 +18,13 @@ final class NeoController: UIViewController {
     private let status = UILabel()
     private let retryButton = UIButton(type: .system)
     private let logButton = UIButton(type: .system)
+    private let settingsButton = UIButton(type: .system)
     private var framePending = false
     private var latestFrame: (Int, Int, Data)?
     private let frameLock = NSLock()
     private var sawFrame = false
     private var showingGuestDisplay = false
+    private var androidReady = false
 
     private var base: URL { fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("neo", isDirectory: true) }
     private var rom: URL { base.appendingPathComponent("rom13", isDirectory: true) }
@@ -31,18 +33,18 @@ final class NeoController: UIViewController {
 
     // Android's screen is portrait and fills the display: hide system chrome once it shows.
     override var prefersStatusBarHidden: Bool { showingGuestDisplay }
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var prefersHomeIndicatorAutoHidden: Bool { showingGuestDisplay }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // Same color as the system launch screen in light and dark appearance, so
-        // nothing flashes between launch and the first screen.
-        view.backgroundColor = .systemBackground
+        // Match the named launch-screen color in both appearance modes.
+        view.backgroundColor = BootSplashView.canvasColor
         display.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(display)
 
-        splash.backgroundColor = .systemBackground
+        splash.backgroundColor = BootSplashView.canvasColor
         splash.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(splash)
         bootSplash.translatesAutoresizingMaskIntoConstraints = false
@@ -51,7 +53,7 @@ final class NeoController: UIViewController {
 
         status.font = .preferredFont(forTextStyle: .footnote)
         status.adjustsFontForContentSizeCategory = true
-        status.textColor = .secondaryLabel
+        status.textColor = UIColor.white.withAlphaComponent(0.6)
         status.textAlignment = .center
         status.numberOfLines = 0
         status.accessibilityTraits = .updatesFrequently
@@ -59,6 +61,8 @@ final class NeoController: UIViewController {
         var retry = UIButton.Configuration.filled()
         retry.title = "Try Again"
         retry.cornerStyle = .capsule
+        retry.baseBackgroundColor = BootSplashView.accentColor
+        retry.baseForegroundColor = BootSplashView.canvasColor
         retryButton.configuration = retry
         retryButton.isHidden = true
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
@@ -68,12 +72,24 @@ final class NeoController: UIViewController {
         logConfig.title = "Log"
         logConfig.image = UIImage(systemName: "doc.text")
         logConfig.imagePadding = 6
+        logConfig.baseForegroundColor = UIColor.white.withAlphaComponent(0.5)
+        logConfig.background.backgroundColor = BootSplashView.canvasColor.withAlphaComponent(0.8)
+        logConfig.background.cornerRadius = 14
         logButton.configuration = logConfig
         logButton.translatesAutoresizingMaskIntoConstraints = false
         logButton.addTarget(self, action: #selector(showLog), for: .touchUpInside)
         view.addSubview(logButton)
 
+        var settingsConfig = logConfig
+        settingsConfig.title = "Settings"
+        settingsConfig.image = UIImage(systemName: "gearshape")
+        settingsButton.configuration = settingsConfig
+        settingsButton.translatesAutoresizingMaskIntoConstraints = false
+        settingsButton.addTarget(self, action: #selector(showSettings), for: .touchUpInside)
+        view.addSubview(settingsButton)
+
         activity.hidesWhenStopped = true
+        activity.color = BootSplashView.accentColor
         let stack = statusStack
         for item in [status, activity, retryButton] { stack.addArrangedSubview(item) }
         stack.axis = .vertical
@@ -103,6 +119,9 @@ final class NeoController: UIViewController {
             logButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             logButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
             logButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            settingsButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            settingsButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
+            settingsButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
         ])
     }
 
@@ -127,6 +146,25 @@ final class NeoController: UIViewController {
         present(UINavigationController(rootViewController: LogController()), animated: true)
     }
 
+    @objc private func showSettings() {
+        let settings = SettingsController(rom: rom, state: state) { [weak self] url, completion in
+            guard let self, self.androidReady else {
+                completion("Android is still starting. Try again after the home screen appears.")
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = url.absoluteString.withCString { indroid_neo_open_url($0) }
+                DispatchQueue.main.async {
+                    completion(result > 0 ? nil : "Android couldn’t accept the request. Open Log for details.")
+                }
+            }
+        }
+        let navigation = UINavigationController(rootViewController: settings)
+        navigation.overrideUserInterfaceStyle = .dark
+        navigation.view.tintColor = BootSplashView.accentColor
+        present(navigation, animated: true)
+    }
+
     private func fail(_ message: String) {
         timer?.invalidate()
         activity.stopAnimating()
@@ -136,7 +174,6 @@ final class NeoController: UIViewController {
         showingGuestDisplay = false
         splash.isHidden = false
         splash.alpha = 1
-        logButton.tintColor = nil
         status.text = message
         retryButton.isHidden = false
         setNeedsStatusBarAppearanceUpdate()
@@ -181,7 +218,12 @@ final class NeoController: UIViewController {
         }
     }
 
-    private func append(_ s: String) { LogStore.shared.append(s) }
+    private func append(_ s: String) {
+        LogStore.shared.append(s)
+        if s.contains("[boot] emulator setup complete; HOME requested") {
+            DispatchQueue.main.async { [weak self] in self?.androidReady = true }
+        }
+    }
 
     private func installBundledROM() {
         guard let zip = Bundle.main.url(forResource: "Android13", withExtension: "zip") else {
@@ -216,7 +258,6 @@ final class NeoController: UIViewController {
         splash.isHidden = false
         splash.alpha = 1
         bootSplash.start()
-        logButton.tintColor = UIColor(red: 138/255, green: 247/255, blue: 176/255, alpha: 1)
         setNeedsStatusBarAppearanceUpdate()
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         append("[display] Core Chip animation active; waiting for Android's first visible frame\n")
@@ -227,6 +268,7 @@ final class NeoController: UIViewController {
                 return
             }
             overlay = try GuestOverlay.stage(from: bundled, to: base.appendingPathComponent("overlay"))
+            try GuestSettings.load().stage(in: overlay, rom: rom)
             append("[boot] startup scripts staged with executable guest permissions\n")
         } catch {
             append("[boot] startup-file preparation failed: \(error.localizedDescription)\n")

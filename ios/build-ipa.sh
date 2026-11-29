@@ -22,7 +22,7 @@ mkdir -p "$app"
 xcrun -sdk "$sdk" swiftc -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
   -target "$swift_target" -O -import-objc-header ios/Bridging-Header.h \
   -L "target/$rust_target/release-ffi" -lindroid_ffi \
-  -framework UIKit -framework Security -framework SystemConfiguration -lc++ \
+  -framework UIKit -framework QuickLook -framework Security -framework SystemConfiguration -lc++ \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   ios/Sources/*.swift -o "$app/AndroCore"
 cp ios/Info.plist "$app/Info.plist"

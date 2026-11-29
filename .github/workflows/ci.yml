@@ -47,5 +47,7 @@ jobs:
           command -v qemu-aarch64-static
       - name: Test Android CPU, kernel, image installer and GPU bridge
         run: cargo test --locked -p indroid-a64 -p indroid-kernel -p indroid-rom -p indroid-gpu
+      - name: Check Wi-Fi-free emulator provisioning
+        run: python3 tests/provision_test.py
       - name: Check failed-boot detection and process cleanup
         run: cargo test --locked -p indroid-ffi --lib neo::tests::failed_init_is_reported_and_guest_threads_stop

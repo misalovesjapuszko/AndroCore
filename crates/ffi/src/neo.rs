@@ -23,6 +23,47 @@ pub extern "C" fn indroid_neo_set_frame_callback(frame: Option<NeoFrameFn>, ctx:
 
 static KERNEL: Mutex<Option<Arc<indroid_kernel::Kernel>>> = Mutex::new(None);
 
+fn browser_command(url: &str) -> Option<String> {
+    if !(url.starts_with("https://") || url.starts_with("http://"))
+        || url.len() > 8192
+        || url.chars().any(char::is_control)
+        || url.split_once("://")?.1.is_empty()
+    {
+        return None;
+    }
+    let quoted = url.replace('\'', "'\\''");
+    Some(format!(
+        "/system/bin/am start --user 0 -a android.intent.action.VIEW -d '{quoted}'"
+    ))
+}
+
+/// Send a website to Android. Process output uses the existing console/log sink.
+///
+/// # Safety
+/// `url` must be null or point to a NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn indroid_neo_open_url(url: *const c_char) -> i32 {
+    if url.is_null() {
+        return -22;
+    }
+    let Ok(url) = CStr::from_ptr(url).to_str() else {
+        return -22;
+    };
+    let Some(command) = browser_command(url) else {
+        return -22;
+    };
+    let Some(kernel) = KERNEL.lock().unwrap().clone() else {
+        return -19;
+    };
+    kernel
+        .spawn(
+            "/system/bin/sh",
+            &["sh", "-c", &command],
+            &["PATH=/system/bin:/apex/com.android.runtime/bin"],
+        )
+        .unwrap_or_else(|errno| errno as i32)
+}
+
 /// Whether Android's init process is still running (a reboot/exit is a failed boot).
 #[no_mangle]
 pub extern "C" fn indroid_neo_boot_alive() -> i32 {
@@ -183,6 +224,24 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn browser_urls_are_quoted_and_non_web_schemes_are_rejected() {
+        assert_eq!(
+            browser_command("https://example.com/?q=';$(touch /tmp/nope);'"),
+            Some("/system/bin/am start --user 0 -a android.intent.action.VIEW -d 'https://example.com/?q='\\'';$(touch /tmp/nope);'\\'''".into())
+        );
+        for url in [
+            "file:///data/system",
+            "javascript:alert(1)",
+            "http://",
+            "https://example.com/\nreboot",
+        ] {
+            assert!(browser_command(url).is_none(), "{url:?}");
+        }
+        assert!(browser_command("http://example.com").is_some());
+        assert_eq!(unsafe { indroid_neo_open_url(std::ptr::null()) }, -22);
+    }
 
     #[test]
     fn failed_init_is_reported_and_guest_threads_stop() {

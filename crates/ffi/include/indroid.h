@@ -65,6 +65,9 @@ uint64_t indroid_neo_instructions(void);
 int32_t indroid_neo_boot_alive(void);
 /* Stop guest processes after a fatal startup failure. */
 void indroid_neo_stop(void);
+/* Send an HTTP(S) URL to Android's browser. Returns a guest pid or negative
+ * errno. Output and browser launch failures are written to the boot log. */
+int32_t indroid_neo_open_url(const char *url);
 
 #ifdef __cplusplus
 }

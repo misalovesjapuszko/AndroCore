@@ -1,85 +1,109 @@
 import UIKit
 
-/// A native launch animation while Android prepares its first visible frame.
+/// Quiet branding while Android prepares its first visible frame.
 final class BootSplashView: UIView {
+    static let canvasColor = UIColor(red: 8/255, green: 13/255, blue: 18/255, alpha: 1)
+    static let accentColor = UIColor(red: 138/255, green: 247/255, blue: 176/255, alpha: 1)
+
+    private let glow = CAGradientLayer()
+    private let brand = UIView()
     private let logo = UIImageView()
-    private let title = UILabel()
-    private let subtitle = UILabel()
-    private let ring = CAShapeLayer()
-    private let arc = CAShapeLayer()
-    private let halo = CAShapeLayer()
-    private let dots = (0..<3).map { _ in CALayer() }
+    private let wordmark = UILabel()
+    private let status = UILabel()
+    private let track = CAShapeLayer()
+    private let spinner = CAShapeLayer()
     private var animating = false
-    private let green = UIColor(red: 138/255, green: 247/255, blue: 176/255, alpha: 1)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(red: 11/255, green: 22/255, blue: 38/255, alpha: 1)
+        backgroundColor = Self.canvasColor
         isUserInteractionEnabled = false
-        halo.fillColor = green.withAlphaComponent(0.06).cgColor
-        halo.shadowColor = green.cgColor
-        halo.shadowOpacity = 0.22
-        halo.shadowRadius = 36
-        halo.shadowOffset = .zero
-        layer.addSublayer(halo)
-        ring.fillColor = UIColor.clear.cgColor
-        ring.strokeColor = green.withAlphaComponent(0.12).cgColor
-        ring.lineWidth = 1
-        layer.addSublayer(ring)
-        arc.fillColor = UIColor.clear.cgColor
-        arc.strokeColor = green.withAlphaComponent(0.8).cgColor
-        arc.lineWidth = 2
-        arc.lineCap = .round
-        arc.strokeEnd = 0.18
-        layer.addSublayer(arc)
+
+        glow.type = .radial
+        glow.colors = [Self.accentColor.withAlphaComponent(0.065).cgColor,
+                       Self.accentColor.withAlphaComponent(0).cgColor]
+        glow.locations = [0, 1]
+        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1, y: 1)
+        layer.addSublayer(glow)
+
+        addSubview(brand)
         if let path = Bundle.main.path(forResource: "AndroCoreLogo", ofType: "png") {
             logo.image = UIImage(contentsOfFile: path)
         }
         logo.contentMode = .scaleAspectFit
-        addSubview(logo)
-        title.attributedText = NSAttributedString(string: "AndroCore", attributes: [
-            .font: UIFont.monospacedSystemFont(ofSize: 27, weight: .semibold),
-            .foregroundColor: UIColor.white,
-            .kern: 1.2,
-        ])
-        title.textAlignment = .center
-        addSubview(title)
-        subtitle.text = "Starting Android 13"
-        subtitle.font = .systemFont(ofSize: 14)
-        subtitle.textColor = UIColor.white.withAlphaComponent(0.5)
-        subtitle.textAlignment = .center
-        addSubview(subtitle)
-        for dot in dots {
-            dot.backgroundColor = green.cgColor
-            dot.cornerRadius = 3
-            dot.opacity = 0.25
-            layer.addSublayer(dot)
+        brand.addSubview(logo)
+        wordmark.text = "AndroCore"
+        wordmark.textColor = UIColor(red: 239/255, green: 245/255, blue: 242/255, alpha: 1)
+        wordmark.textAlignment = .center
+        brand.addSubview(wordmark)
+
+        status.text = "Starting Android"
+        status.textColor = UIColor(red: 139/255, green: 155/255, blue: 150/255, alpha: 1)
+        addSubview(status)
+        for shape in [track, spinner] {
+            shape.fillColor = UIColor.clear.cgColor
+            shape.lineWidth = 1.5
+            shape.lineCap = .round
+            layer.addSublayer(shape)
         }
+        track.strokeColor = Self.accentColor.withAlphaComponent(0.12).cgColor
+        spinner.strokeColor = Self.accentColor.withAlphaComponent(0.85).cgColor
+        spinner.strokeStart = 0
+        spinner.strokeEnd = 0.26
+
+        updateFonts()
         isAccessibilityElement = true
-        accessibilityLabel = "AndroCore. Starting Android 13."
+        accessibilityLabel = "AndroCore. Starting Android."
+        NotificationCenter.default.addObserver(self, selector: #selector(motionPreferenceChanged),
+                                              name: UIAccessibility.reduceMotionStatusDidChangeNotification,
+                                              object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            updateFonts()
+            setNeedsLayout()
+        }
+    }
+
+    private func updateFonts() {
+        wordmark.font = UIFontMetrics(forTextStyle: .title1).scaledFont(
+            for: .systemFont(ofSize: 31, weight: .medium), maximumPointSize: 44)
+        status.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
+            for: .systemFont(ofSize: 13, weight: .regular), maximumPointSize: 20)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let size = min(bounds.width * 0.6, 280)
-        let center = CGPoint(x: bounds.midX, y: bounds.midY - 62)
-        let orbit = size * 0.48
+        let safe = bounds.inset(by: safeAreaInsets)
+        let logoSize: CGFloat = min(132, safe.width * 0.34)
+        let wordmarkHeight = ceil(wordmark.font.lineHeight)
+        let brandHeight = logoSize + 8 + wordmarkHeight
+        let centerY = safe.midY - min(36, safe.height * 0.06)
+        let statusSize = status.sizeThatFits(CGSize(width: max(0, safe.width - 80), height: 40))
+        let rowWidth = statusSize.width + 25
+        let rowY = safe.maxY - min(68, safe.height * 0.12) - statusSize.height
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        logo.bounds = CGRect(x: 0, y: 0, width: size, height: size)
-        logo.center = center
-        for shape in [halo, ring, arc] {
-            shape.bounds = CGRect(x: 0, y: 0, width: orbit * 2, height: orbit * 2)
-            shape.position = center
-            shape.path = UIBezierPath(ovalIn: shape.bounds.insetBy(dx: 3, dy: 3)).cgPath
-        }
-        title.frame = CGRect(x: 20, y: center.y + size/2 + 24, width: bounds.width - 40, height: 38)
-        subtitle.frame = CGRect(x: 20, y: title.frame.maxY + 6, width: bounds.width - 40, height: 24)
-        for (index, dot) in dots.enumerated() {
-            dot.frame = CGRect(x: bounds.midX + CGFloat(index - 1) * 16 - 3,
-                               y: subtitle.frame.maxY + 24, width: 6, height: 6)
+        brand.frame = CGRect(x: safe.minX + 24, y: centerY - brandHeight/2,
+                             width: max(0, safe.width - 48), height: brandHeight)
+        logo.frame = CGRect(x: (brand.bounds.width - logoSize)/2, y: 0,
+                            width: logoSize, height: logoSize)
+        wordmark.frame = CGRect(x: 0, y: logoSize + 8,
+                                width: brand.bounds.width, height: wordmarkHeight)
+        glow.frame = CGRect(x: safe.midX - 220, y: brand.frame.minY + logoSize/2 - 220,
+                            width: 440, height: 440)
+        status.frame = CGRect(x: safe.midX - rowWidth/2 + 25, y: rowY,
+                              width: statusSize.width, height: statusSize.height)
+        for shape in [track, spinner] {
+            shape.bounds = CGRect(x: 0, y: 0, width: 14, height: 14)
+            shape.position = CGPoint(x: safe.midX - rowWidth/2 + 7, y: status.frame.midY)
+            shape.path = UIBezierPath(ovalIn: shape.bounds.insetBy(dx: 1, dy: 1)).cgPath
         }
         CATransaction.commit()
     }
@@ -87,41 +111,45 @@ final class BootSplashView: UIView {
     func start() {
         guard !animating else { return }
         animating = true
+        startAnimations()
+    }
+
+    private func startAnimations() {
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         let turn = CABasicAnimation(keyPath: "transform.rotation.z")
         turn.fromValue = -Double.pi / 2
         turn.toValue = Double.pi * 1.5
-        turn.duration = 3.5
+        turn.duration = 1.2
         turn.repeatCount = .infinity
-        arc.add(turn, forKey: "orbit")
-        let breathe = CABasicAnimation(keyPath: "transform.scale")
-        breathe.fromValue = 0.97
-        breathe.toValue = 1.03
-        breathe.duration = 1.5
+        spinner.add(turn, forKey: "turn")
+
+        let breathe = CABasicAnimation(keyPath: "opacity")
+        breathe.fromValue = 0.45
+        breathe.toValue = 1
+        breathe.duration = 3
         breathe.autoreverses = true
         breathe.repeatCount = .infinity
         breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        logo.layer.add(breathe, forKey: "breathe")
-        let glow = CABasicAnimation(keyPath: "opacity")
-        glow.fromValue = 0.35
-        glow.toValue = 1
-        glow.duration = 1.5
-        glow.autoreverses = true
-        glow.repeatCount = .infinity
-        halo.add(glow, forKey: "glow")
-        for (index, dot) in dots.enumerated() {
-            let pulse = CAKeyframeAnimation(keyPath: "opacity")
-            pulse.values = [0.25, 1, 0.25]
-            pulse.keyTimes = [0, 0.5, 1]
-            pulse.duration = 1.35
-            pulse.beginTime = CACurrentMediaTime() + Double(index) * 0.15
-            pulse.repeatCount = .infinity
-            dot.add(pulse, forKey: "pulse")
-        }
+        glow.add(breathe, forKey: "breathe")
+
+        let reveal = CABasicAnimation(keyPath: "opacity")
+        reveal.fromValue = 0
+        reveal.toValue = 1
+        reveal.duration = 0.65
+        brand.layer.add(reveal, forKey: "reveal")
+    }
+
+    @objc private func motionPreferenceChanged() {
+        stopAnimations()
+        if animating { startAnimations() }
+    }
+
+    private func stopAnimations() {
+        for item in [spinner, glow, brand.layer] { item.removeAllAnimations() }
     }
 
     func stop() {
         animating = false
-        for item in [arc, halo, logo.layer] + dots { item.removeAllAnimations() }
+        stopAnimations()
     }
 }
