@@ -26,6 +26,7 @@ xcrun -sdk "$sdk" swiftc -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   ios/Sources/*.swift -o "$app/AndroCore"
 cp ios/Info.plist "$app/Info.plist"
+cp ios/Branding/AndroCore-boot-logo.png "$app/AndroCoreLogo.png"
 xcrun actool ios/Assets.xcassets --compile "$app" --platform "$sdk" \
   --minimum-deployment-target 15.0 --target-device iphone --target-device ipad \
   --app-icon AppIcon --output-partial-info-plist build/icon-info.plist

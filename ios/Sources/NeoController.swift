@@ -4,14 +4,15 @@ import os
 /// AndroCore: Android 13 (arm64) starts the moment the app opens. The first launch
 /// installs the system image bundled in the IPA;
 /// every launch after that boots straight away. There is nothing to tap: the
-/// launch screen is followed by a quiet status view that matches it (no flash),
-/// then by Android's own display.
+/// launch screen leads to local installation or the Core Chip animation, then
+/// to Android's own display once it produces visible content.
 final class NeoController: UIViewController {
     private let fm = FileManager.default
     private var timer: Timer?
     private let display = DisplayView()
     private let splash = UIView()
-    private let progress = UIProgressView(progressViewStyle: .default)
+    private let bootSplash = BootSplashView()
+    private let statusStack = UIStackView()
     private let activity = UIActivityIndicatorView(style: .medium)
     private let status = UILabel()
     private let retryButton = UIButton(type: .system)
@@ -20,6 +21,7 @@ final class NeoController: UIViewController {
     private var latestFrame: (Int, Int, Data)?
     private let frameLock = NSLock()
     private var sawFrame = false
+    private var showingGuestDisplay = false
 
     private var base: URL { fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("neo", isDirectory: true) }
     private var rom: URL { base.appendingPathComponent("rom13", isDirectory: true) }
@@ -27,8 +29,8 @@ final class NeoController: UIViewController {
     private var romReady: Bool { fm.fileExists(atPath: rom.appendingPathComponent("system/bin/init").path) }
 
     // Android's screen is portrait and fills the display: hide system chrome once it shows.
-    override var prefersStatusBarHidden: Bool { sawFrame }
-    override var prefersHomeIndicatorAutoHidden: Bool { sawFrame }
+    override var prefersStatusBarHidden: Bool { showingGuestDisplay }
+    override var prefersHomeIndicatorAutoHidden: Bool { showingGuestDisplay }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
 
     override func viewDidLoad() {
@@ -42,11 +44,10 @@ final class NeoController: UIViewController {
         splash.backgroundColor = .systemBackground
         splash.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(splash)
+        bootSplash.translatesAutoresizingMaskIntoConstraints = false
+        bootSplash.isHidden = true
+        splash.addSubview(bootSplash)
 
-        progress.progress = 0
-        progress.translatesAutoresizingMaskIntoConstraints = false
-        progress.isAccessibilityElement = true
-        progress.accessibilityLabel = "Progress"
         status.font = .preferredFont(forTextStyle: .footnote)
         status.adjustsFontForContentSizeCategory = true
         status.textColor = .secondaryLabel
@@ -69,10 +70,11 @@ final class NeoController: UIViewController {
         logButton.configuration = logConfig
         logButton.translatesAutoresizingMaskIntoConstraints = false
         logButton.addTarget(self, action: #selector(showLog), for: .touchUpInside)
-        splash.addSubview(logButton)
+        view.addSubview(logButton)
 
         activity.hidesWhenStopped = true
-        let stack = UIStackView(arrangedSubviews: [status, activity, progress, retryButton])
+        let stack = statusStack
+        for item in [status, activity, retryButton] { stack.addArrangedSubview(item) }
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 12
@@ -88,15 +90,18 @@ final class NeoController: UIViewController {
             splash.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             splash.topAnchor.constraint(equalTo: view.topAnchor),
             splash.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bootSplash.leadingAnchor.constraint(equalTo: splash.leadingAnchor),
+            bootSplash.trailingAnchor.constraint(equalTo: splash.trailingAnchor),
+            bootSplash.topAnchor.constraint(equalTo: splash.topAnchor),
+            bootSplash.bottomAnchor.constraint(equalTo: splash.bottomAnchor),
             stack.centerXAnchor.constraint(equalTo: splash.centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: splash.centerYAnchor),
             stack.leadingAnchor.constraint(greaterThanOrEqualTo: splash.layoutMarginsGuide.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: splash.layoutMarginsGuide.trailingAnchor, constant: -16),
-            progress.widthAnchor.constraint(equalToConstant: 240),
             retryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             logButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            logButton.trailingAnchor.constraint(equalTo: splash.safeAreaLayoutGuide.trailingAnchor, constant: -8),
-            logButton.topAnchor.constraint(equalTo: splash.safeAreaLayoutGuide.topAnchor, constant: 4),
+            logButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            logButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
         ])
     }
 
@@ -110,11 +115,8 @@ final class NeoController: UIViewController {
 
     private func start() {
         retryButton.isHidden = true
-        progress.isHidden = false
-        progress.progress = 0
-        progress.accessibilityValue = "0 percent"
         LogStore.shared.append("[app] start: ROM \(romReady ? "installed" : "missing")\n")
-        if romReady { boot(from: 0) } else { installBundledROM() }
+        if romReady { boot() } else { installBundledROM() }
     }
 
     @objc private func retryTapped() { start() }
@@ -124,17 +126,20 @@ final class NeoController: UIViewController {
         present(UINavigationController(rootViewController: LogController()), animated: true)
     }
 
-    private func setProgress(_ value: Float) {
-        progress.setProgress(min(max(value, progress.progress), 1), animated: true)
-        progress.accessibilityValue = "\(Int(progress.progress * 100)) percent"
-    }
-
     private func fail(_ message: String) {
         timer?.invalidate()
         activity.stopAnimating()
-        progress.isHidden = true
+        bootSplash.stop()
+        bootSplash.isHidden = true
+        statusStack.isHidden = false
+        showingGuestDisplay = false
+        splash.isHidden = false
+        splash.alpha = 1
+        logButton.tintColor = nil
         status.text = message
         retryButton.isHidden = false
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
         LogStore.shared.append("[app] \(message)\n")
     }
 
@@ -155,7 +160,9 @@ final class NeoController: UIViewController {
             self.latestFrame = nil
             self.framePending = false
             self.frameLock.unlock()
-            guard let (w, h, data) = frame, let provider = CGDataProvider(data: data as CFData),
+            guard let (w, h, data) = frame else { return }
+            if !self.sawFrame && !FrameVisibility.hasContent(data) { return }
+            guard let provider = CGDataProvider(data: data as CFData),
                   let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
@@ -164,9 +171,11 @@ final class NeoController: UIViewController {
             if !self.sawFrame {
                 self.sawFrame = true
                 self.timer?.invalidate()
-                UIView.animate(withDuration: 0.25, animations: { self.splash.alpha = 0 }) { _ in self.splash.isHidden = true }
-                self.setNeedsStatusBarAppearanceUpdate()
-                self.setNeedsUpdateOfHomeIndicatorAutoHidden()
+                self.append("[display] first guest frame: \(w)x\(h)\n")
+                UIView.animate(withDuration: 0.25, animations: { self.splash.alpha = 0 }) { _ in
+                    self.splash.isHidden = true
+                    self.bootSplash.stop()
+                }
             }
         }
     }
@@ -180,7 +189,6 @@ final class NeoController: UIViewController {
         }
         timer?.invalidate()
         status.text = "Installing bundled Android 13…"
-        progress.isHidden = true
         activity.startAnimating()
         append("[install] using bundled Android13.zip; no download required\n")
         DispatchQueue.global(qos: .userInitiated).async { self.install(zip) }
@@ -195,15 +203,22 @@ final class NeoController: UIViewController {
             me.append("[install] \(s)\n")
         }, ctx)
         DispatchQueue.main.async {
-            if rc == 0 { self.boot(from: 0.7) } else { self.fail("Couldn’t install Android.") }
+            if rc == 0 { self.boot() } else { self.fail("Couldn’t install Android.") }
         }
     }
 
-    private func boot(from base: Float) {
+    private func boot() {
         activity.stopAnimating()
-        progress.isHidden = false
-        status.text = "Starting Android…"
-        setProgress(base)
+        showingGuestDisplay = true
+        statusStack.isHidden = true
+        bootSplash.isHidden = false
+        splash.isHidden = false
+        splash.alpha = 1
+        bootSplash.start()
+        logButton.tintColor = UIColor(red: 138/255, green: 247/255, blue: 176/255, alpha: 1)
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
+        append("[display] Core Chip animation active; waiting for Android's first visible frame\n")
         let overlay = Bundle.main.url(forResource: "rom-overlay", withExtension: nil)!
         let overlays = [overlay.appendingPathComponent("emu13").path, overlay.appendingPathComponent("common").path].joined(separator: ":")
         try? fm.createDirectory(at: state, withIntermediateDirectories: true)
@@ -230,18 +245,11 @@ final class NeoController: UIViewController {
             me.append(String(decoding: UnsafeBufferPointer(start: text, count: len), as: UTF8.self))
         }, ctx)
         guard rc == 0 else { fail("Android couldn’t start."); return }
-        // Boot takes minutes on the interpreter and its length is unknown, so the bar
-        // advances along an eased curve (never claiming completion) beside a running clock.
         let began = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             guard let self, !self.sawFrame else { return }
             let seconds = Int(Date().timeIntervalSince(began))
-            self.status.text = "Starting Android… \(seconds / 60):" + String(format: "%02d", seconds % 60)
-            let eased = 1 - exp(-Double(seconds) / 180)
-            self.setProgress(base + Float(eased) * (0.97 - base))
-            if seconds % 10 == 0 {
-                LogStore.shared.append("[mem] \(seconds)s: \(os_proc_available_memory() / 1_048_576) MB available to the app, \(String(format: "%.1f", Double(indroid_neo_instructions()) / 1e9)) G instructions\n")
-            }
+            LogStore.shared.append("[mem] \(seconds)s: \(os_proc_available_memory() / 1_048_576) MB available to the app, \(String(format: "%.1f", Double(indroid_neo_instructions()) / 1e9)) G instructions\n")
         }
     }
 }

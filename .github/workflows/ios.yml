@@ -22,6 +22,11 @@ jobs:
           path: build/rom
           key: android13-${{ hashFiles('ios/Android13-image.env') }}
       - run: brew install meson ninja cmake pkg-config
+      - name: Check startup frame handoff
+        run: |
+          mkdir -p build
+          swiftc -O ios/Sources/FrameVisibility.swift tests/swift/FrameVisibilityTests.swift -o build/frame-visibility-tests
+          build/frame-visibility-tests
       - name: Cache gfxstream + MoltenVK
         uses: actions/cache@v4
         with:
@@ -33,7 +38,7 @@ jobs:
           REQUIRE_GFXSTREAM: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroCore-0.1.1
+          name: AndroCore-0.1.2
           path: build/AndroCore.ipa
           if-no-files-found: error
           retention-days: 14

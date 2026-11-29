@@ -38,13 +38,13 @@ def shapes(style):
     return scene
 
 
-def render(scene):
+def render(scene, transparent=False):
     factor = 2
-    im = Image.new('RGB', (SIZE*factor, SIZE*factor), NAVY)
+    im = Image.new('RGBA' if transparent else 'RGB', (SIZE*factor, SIZE*factor), (0, 0, 0, 0) if transparent else NAVY)
     draw = ImageDraw.Draw(im)
     def coords(box):
         return tuple(int(v*factor) for v in box)
-    for item in scene:
+    for item in (scene[1:] if transparent else scene):
         kind, box, *args = item
         if kind == 'rect':
             draw.rectangle(coords(box), fill=args[0])
@@ -98,6 +98,7 @@ def main():
         picture=render(shapes(style));pictures[style]=picture
         (branding/f'AndroCore-{style}.svg').write_text(svg(shapes(style)))
         picture.save(branding/f'AndroCore-{style}.png',optimize=True)
+    render(shapes(args.app_icon), transparent=True).save(branding/'AndroCore-boot-logo.png', optimize=True)
     entries=[]
     for idiom,sizes in [('iphone',[(20,2),(20,3),(29,2),(29,3),(40,2),(40,3),(60,2),(60,3)]),
                         ('ipad',[(20,1),(20,2),(29,1),(29,2),(40,1),(40,2),(76,1),(76,2),(83.5,2)]),
