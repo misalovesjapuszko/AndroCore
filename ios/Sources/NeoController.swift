@@ -219,7 +219,19 @@ final class NeoController: UIViewController {
         setNeedsStatusBarAppearanceUpdate()
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         append("[display] Core Chip animation active; waiting for Android's first visible frame\n")
-        let overlay = Bundle.main.url(forResource: "rom-overlay", withExtension: nil)!
+        let overlay: URL
+        do {
+            guard let bundled = Bundle.main.url(forResource: "rom-overlay", withExtension: nil) else {
+                fail("This build is missing Android startup files.")
+                return
+            }
+            overlay = try GuestOverlay.stage(from: bundled, to: base.appendingPathComponent("overlay"))
+            append("[boot] startup scripts staged with executable guest permissions\n")
+        } catch {
+            append("[boot] startup-file preparation failed: \(error.localizedDescription)\n")
+            fail("Couldn’t prepare Android startup files. Open Log for details.")
+            return
+        }
         let overlays = [overlay.appendingPathComponent("emu13").path, overlay.appendingPathComponent("common").path].joined(separator: ":")
         try? fm.createDirectory(at: state, withIntermediateDirectories: true)
         let ctx = Unmanaged.passUnretained(self).toOpaque()
@@ -246,10 +258,18 @@ final class NeoController: UIViewController {
         }, ctx)
         guard rc == 0 else { fail("Android couldn’t start."); return }
         let began = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self, !self.sawFrame else { return }
+            guard indroid_neo_boot_alive() != 0 else {
+                indroid_neo_stop()
+                self.fail("Android stopped during startup. Open Log, then restart AndroCore.")
+                self.retryButton.isHidden = true
+                return
+            }
             let seconds = Int(Date().timeIntervalSince(began))
-            LogStore.shared.append("[mem] \(seconds)s: \(os_proc_available_memory() / 1_048_576) MB available to the app, \(String(format: "%.1f", Double(indroid_neo_instructions()) / 1e9)) G instructions\n")
+            if seconds % 10 == 0 {
+                LogStore.shared.append("[mem] \(seconds)s: \(os_proc_available_memory() / 1_048_576) MB available to the app, \(String(format: "%.1f", Double(indroid_neo_instructions()) / 1e9)) G instructions\n")
+            }
         }
     }
 }

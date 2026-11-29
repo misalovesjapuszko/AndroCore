@@ -27,6 +27,8 @@ jobs:
           mkdir -p build
           swiftc -O ios/Sources/FrameVisibility.swift tests/swift/FrameVisibilityTests.swift -o build/frame-visibility-tests
           build/frame-visibility-tests
+          swiftc -O ios/Sources/GuestOverlay.swift tests/swift/GuestOverlayTests.swift -o build/guest-overlay-tests
+          build/guest-overlay-tests
       - name: Cache gfxstream + MoltenVK
         uses: actions/cache@v4
         with:
@@ -38,7 +40,7 @@ jobs:
           REQUIRE_GFXSTREAM: '1'
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroCore-0.1.2
+          name: AndroCore-0.1.3
           path: build/AndroCore.ipa
           if-no-files-found: error
           retention-days: 14

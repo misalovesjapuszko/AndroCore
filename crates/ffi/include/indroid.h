@@ -61,6 +61,10 @@ typedef void (*IndroidNeoFrameFn)(void *ctx, uint32_t width, uint32_t height, co
 void indroid_neo_set_frame_callback(IndroidNeoFrameFn frame, void *ctx);
 void indroid_neo_touch(int32_t slot, int32_t id, int32_t x, int32_t y);
 uint64_t indroid_neo_instructions(void);
+/* Nonzero while Android init is alive; zero after failed boot/reboot/exit. */
+int32_t indroid_neo_boot_alive(void);
+/* Stop guest processes after a fatal startup failure. */
+void indroid_neo_stop(void);
 
 #ifdef __cplusplus
 }

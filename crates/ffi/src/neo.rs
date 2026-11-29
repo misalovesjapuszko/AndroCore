@@ -23,6 +23,33 @@ pub extern "C" fn indroid_neo_set_frame_callback(frame: Option<NeoFrameFn>, ctx:
 
 static KERNEL: Mutex<Option<Arc<indroid_kernel::Kernel>>> = Mutex::new(None);
 
+/// Whether Android's init process is still running (a reboot/exit is a failed boot).
+#[no_mangle]
+pub extern "C" fn indroid_neo_boot_alive() -> i32 {
+    let kernel = KERNEL.lock().unwrap().clone();
+    let Some(kernel) = kernel else { return 0 };
+    let init = kernel.procs.lock().get(&1).cloned();
+    i32::from(init.is_some_and(|process| {
+        !process.dying.load(std::sync::atomic::Ordering::Relaxed) && process.exit.lock().is_none()
+    }))
+}
+
+/// Stop guest processes after a failed startup. Keep the renderer alive until
+/// app exit: in-flight GPU callbacks may still hold references to it.
+#[no_mangle]
+pub extern "C" fn indroid_neo_stop() {
+    let kernel = KERNEL.lock().unwrap().clone();
+    if let Some(kernel) = kernel {
+        let processes: Vec<_> = kernel.procs.lock().values().cloned().collect();
+        for process in processes {
+            kernel.exit_group(
+                &process,
+                indroid_kernel::task::ExitStatus::Signaled(indroid_kernel::task::SIGKILL, false),
+            );
+        }
+    }
+}
+
 unsafe fn path(p: *const c_char) -> Option<std::path::PathBuf> {
     if p.is_null() {
         return None;
@@ -149,4 +176,66 @@ pub extern "C" fn indroid_neo_instructions() -> u64 {
         .as_ref()
         .map(|k| k.insns.load(std::sync::atomic::Ordering::Relaxed))
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn failed_init_is_reported_and_guest_threads_stop() {
+        let root = std::env::temp_dir().join(format!(
+            "androcore-boot-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let rom = root.join("rom");
+        std::fs::create_dir_all(rom.join("system/bin")).unwrap();
+        // A static ARM64 Linux ELF whose sole instruction is `b .`.
+        let mut elf = vec![0u8; 124];
+        elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        for (offset, value) in [(16, 2u16), (18, 183), (52, 64), (54, 56), (56, 1)] {
+            elf[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+        }
+        for (offset, value) in [(20, 1u32), (64, 1), (68, 5), (120, 0x14000000)] {
+            elf[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        for (offset, value) in [
+            (24, 0x400078u64),
+            (32, 64),
+            (80, 0x400000),
+            (88, 0x400000),
+            (96, 124),
+            (104, 124),
+            (112, 4096),
+        ] {
+            elf[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+        }
+        let program = rom.join("system/bin/init");
+        std::fs::write(&program, elf).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let kernel = indroid_kernel::Kernel::new(indroid_kernel::Config {
+            rom,
+            state: root.join("state"),
+            overlays: vec![],
+            console: Arc::new(|_| {}),
+        });
+        let init_pid = kernel.spawn("/system/bin/init", &["init"], &[]).unwrap();
+        assert_eq!(init_pid, 1);
+        kernel.spawn("/system/bin/init", &["worker"], &[]).unwrap();
+        *KERNEL.lock().unwrap() = Some(kernel.clone());
+        assert_eq!(indroid_neo_boot_alive(), 1);
+        let init = kernel.procs.lock().get(&init_pid).cloned().unwrap();
+        kernel.exit_group(&init, indroid_kernel::task::ExitStatus::Exited(1));
+        assert_eq!(indroid_neo_boot_alive(), 0);
+        indroid_neo_stop();
+        assert!(kernel.wait_idle(Some(Duration::from_secs(3))));
+        KERNEL.lock().unwrap().take();
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

@@ -11,7 +11,7 @@ ABI runtime. It does not yet have Twoyi-like AOT speed or optional JIT.
 
 The **Build AndroCore IPA** workflow builds the Rust runtime, Swift app,
 gfxstream renderer and MoltenVK on a macOS runner. It runs on pushes to `main`
-and can be started manually from Actions. Download the **AndroCore-0.1.2**
+and can be started manually from Actions. Download the **AndroCore-0.1.3**
 artifact and unzip it to get `AndroCore.ipa` for your usual signing tool.
 The IPA is unsigned. No Apple credentials are needed in Actions. The workflow
 downloads and verifies the pinned Android 13 image and bundles it in the IPA;
@@ -38,8 +38,10 @@ bridge sends taps and swipes to Android. After installation, a native Core Chip
 animation shows while Android boots. It fades into the guest display when
 Android draws its first visible frame; empty black buffers do not dismiss it.
 The animation respects Reduce Motion, and **Log** stays available. There is no
-timed progress bar. Physical-device validation is still
-required on iPhone 15 and iPad mini 7 running iOS 27. An IPA build alone does not
+timed progress bar. Bundled startup scripts are staged into app storage with
+their guest execute permissions restored. If Android init exits during
+startup, the app stops guest processes and shows an error. Physical-device
+validation is still required on iPhone 15 and iPad mini 7 running iOS 27. An IPA build alone does not
 establish that the launcher or touch input works on either device.
 
 Use **Log** while starting, or the Files app under **AndroCore**, to export
