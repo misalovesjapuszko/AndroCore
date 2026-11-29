@@ -36,6 +36,7 @@ fn discovery_ioctls() {
     k.spawn("/bin/test", &["/bin/test"], &[]).unwrap();
     assert!(k.wait_idle(Some(std::time::Duration::from_secs(60))));
     let output = String::from_utf8_lossy(&output.lock().unwrap()).into_owned();
+    assert!(output.contains("SYNC_FILE_INFO_OK"), "{output}");
     assert!(
         output.contains("driver=virtio_gpu prime=0 param=0 caps=fake"),
         "{output}"

@@ -117,7 +117,7 @@ impl Node for SyncFile {
                     eprintln!("sync_file {}: info signaled={signaled}", self.id);
                 }
                 let mut info = [0u8; 56];
-                info[..10].copy_from_slice(b"indroid-gpu");
+                info[..11].copy_from_slice(b"indroid-gpu");
                 info[32..36].copy_from_slice(&(signaled as i32).to_le_bytes());
                 let wanted = ctx.mm.read_u32(arg + 40).ok_or(EFAULT)?;
                 let ptr = ctx.mm.read_u64(arg + 48).ok_or(EFAULT)?;

@@ -20,8 +20,11 @@ jobs:
         env:
           GFX_DIR: ${{ github.workspace }}/build/gfx-vulkan
           GFX_DECODERS: vulkan,composer
-          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
         run: |
+          for icd in /usr/share/vulkan/icd.d/lvp_icd*.json; do
+            if [[ -f "$icd" ]]; then export VK_ICD_FILENAMES="$icd"; break; fi
+          done
+          : "${VK_ICD_FILENAMES:?lavapipe ICD missing}"
           tools/build-gfxstream.sh
           tools/test-gfxstream-composer.sh
   test:
