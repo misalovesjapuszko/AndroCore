@@ -104,36 +104,6 @@ t = m.read_text()
 if "indroid_empty.cpp" not in t:
     m.write_text(t.replace("files_lib_host_backend = files(\n)", "files_lib_host_backend = files('indroid_empty.cpp')"))
 
-# FrameBuffer.h wraps the Vulkan accessors in the GLES-only block; hoist them out.
-h = pathlib.Path(sys.argv[1]) / "host/FrameBuffer.h"
-t = h.read_text()
-vk = "    vk::VkEmulation& getEmulationVk();\n    bool hasEmulationVk() const { return m_emulationVk != nullptr; }\n"
-if vk in t and "indroid: Vulkan accessors" not in t:
-    t = t.replace(vk, "#endif  // indroid: Vulkan accessors are not GLES-only\n" + vk + "#if GFXSTREAM_ENABLE_HOST_GLES\n", 1)
-    h.write_text(t)
-
-c = pathlib.Path(sys.argv[1]) / "host/FrameBuffer.cpp"
-t = c.read_text()
-fn = """VkEmulation& FrameBuffer::getEmulationVk() {
-    if (!m_emulationVk) {
-        GFXSTREAM_ABORT(FatalError(ABORT_REASON_OTHER)) << "GL/EGL emulation not enabled.";
-    }
-    return *m_emulationVk;
-}
-"""
-if fn in t and "indroid: getEmulationVk" not in t:
-    t = t.replace(fn, "#endif  // indroid: getEmulationVk is not GLES-only\n" + fn + "#if GFXSTREAM_ENABLE_HOST_GLES\n", 1)
-    c.write_text(t)
-
-# GLES-less compat stub: native window handles are pointers (FBNativeWindowType), and
-# FrameBuffer asks the (absent) GL emulation about formats.
-g = pathlib.Path(sys.argv[1]) / "host/GlesCompat.h"
-t = g.read_text()
-t = t.replace("typedef unsigned int EGLNativeWindowType;", "typedef void* EGLNativeWindowType;")
-if "isFormatSupported" not in t:
-    t = t.replace("    ~EmulationGl() {}\n", "    ~EmulationGl() {}\n    bool isFormatSupported(GLenum) { return false; }\n")
-g.write_text(t)
-
 # VK_MVK_macos_surface does not exist on iOS; the portable Metal surface extension does.
 for name in ("VkCommonOperations.cpp", "VkDecoderGlobalState.cpp"):
     f = pathlib.Path(sys.argv[1]) / "host/vulkan" / name

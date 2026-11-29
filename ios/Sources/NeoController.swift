@@ -1,5 +1,6 @@
 import UIKit
 import os
+import Darwin
 
 /// AndroCore: Android 13 (arm64) starts the moment the app opens. The first launch
 /// installs the system image bundled in the IPA;
@@ -281,6 +282,7 @@ final class LogStore {
     static let shared = LogStore()
     private let queue = DispatchQueue(label: "dev.androcore.log")
     private var handle: FileHandle?
+    private var nativeOutput: Pipe?
     private var written = 0
     private let limit = 24 * 1024 * 1024
     let url: URL
@@ -298,6 +300,21 @@ final class LogStore {
         let info = ProcessInfo.processInfo
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         append("[app] AndroCore \(version), iOS \(info.operatingSystemVersionString), \(info.physicalMemory / 1_048_576) MB RAM, \(os_proc_available_memory() / 1_048_576) MB available\n")
+        // gfxstream/MoltenVK and Rust diagnostics use native stdout/stderr,
+        // outside the guest log callback. Keep them in the exported log too.
+        let pipe = Pipe()
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] reader in
+            let bytes = reader.availableData
+            guard !bytes.isEmpty else { return }
+            self?.append(String(decoding: bytes, as: UTF8.self))
+        }
+        fflush(stdout)
+        fflush(stderr)
+        dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO)
+        dup2(pipe.fileHandleForWriting.fileDescriptor, STDERR_FILENO)
+        setvbuf(stdout, nil, _IONBF, 0)
+        setvbuf(stderr, nil, _IONBF, 0)
+        nativeOutput = pipe
     }
 
     func append(_ text: String) {

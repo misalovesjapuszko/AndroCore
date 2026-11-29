@@ -46,6 +46,7 @@ PY_PATCH
 script_dir=$(cd "$(dirname "$0")" && pwd)
 python3 "$script_dir/gfxstream-frame-hook.py" "$root/src/gfxstream-${revisions[0]}"
 python3 "$script_dir/gfxstream-android13-compat.py" "$root/src/gfxstream-${revisions[0]}"
+python3 "$script_dir/gfxstream-vulkan-composer.py" "$root/src/gfxstream-${revisions[0]}"
 # GFX_PATCH_ONLY=1: fetch and patch the sources, then stop (used by build-gfxstream-ios.sh).
 [[ -z "${GFX_PATCH_ONLY:-}" ]] || exit 0
 out="$root/out"
@@ -57,7 +58,7 @@ cmake --install "$root/build-aemu"
 export PKG_CONFIG_PATH="$out/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 if [[ ! -f "$root/build-gfxstream/build.ninja" ]]; then
     meson setup "$root/build-gfxstream" "$root/src/gfxstream-${revisions[0]}" \
-        --prefix="$out" --libdir=lib -Dgfxstream-build=host -Ddecoders=gles,vulkan,composer
+        --prefix="$out" --libdir=lib -Dgfxstream-build=host -Ddecoders="${GFX_DECODERS:-gles,vulkan,composer}"
 fi
 meson compile -C "$root/build-gfxstream" -j 2
 meson install -C "$root/build-gfxstream"

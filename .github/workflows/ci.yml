@@ -7,6 +7,23 @@ on:
 permissions:
   contents: read
 jobs:
+  vulkan-composer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan renderer build prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build meson pkg-config libvulkan1 mesa-vulkan-drivers libx11-dev
+      - name: Build without host GLES and verify graphics stream replies and visible frames
+        env:
+          GFX_DIR: ${{ github.workspace }}/build/gfx-vulkan
+          GFX_DECODERS: vulkan,composer
+          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+        run: |
+          tools/build-gfxstream.sh
+          tools/test-gfxstream-composer.sh
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
